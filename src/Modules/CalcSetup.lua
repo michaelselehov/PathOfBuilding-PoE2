@@ -1243,6 +1243,8 @@ function calcs.initEnv(build, mode, override, specEnv)
 			local item
 			if slotName == override.repSlotName then
 				item = override.repItem
+			elseif override.repItems and override.repItems[slotName] then
+				item = override.repItems[slotName]
 			elseif slot.nodeId and override.spec then
 				item = build.itemsTab.items[env.spec.jewels[slot.nodeId]]
 			else
@@ -1254,6 +1256,8 @@ function calcs.initEnv(build, mode, override, specEnv)
 				local mainItem
 				if override.repSlotName == mainSlotName then
 					mainItem = override.repItem
+				elseif override.repItems and override.repItems[mainSlotName] then
+					mainItem = override.repItems[mainSlotName]
 				else
 					mainItem = build.itemsTab.items[build.itemsTab.slots[mainSlotName].selItemId]
 				end

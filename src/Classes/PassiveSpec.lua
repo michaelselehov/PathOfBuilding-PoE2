@@ -1345,6 +1345,8 @@ local function getItemForGrantedPassiveSlot(spec, itemsTab, slot, allocNodes, ov
 		end
 		if slotName == override.repSlotName then
 			return override.repItem
+		elseif override.repItems and override.repItems[slotName] then
+			return override.repItems[slotName]
 		end
 		local itemId = spec.jewels[slot.nodeId]
 		if (not itemId or itemId == 0) and itemsTab.sockets[slot.nodeId] then
@@ -1364,6 +1366,8 @@ local function getItemForGrantedPassiveSlot(spec, itemsTab, slot, allocNodes, ov
 	end
 	if slotName == override.repSlotName then
 		return override.repItem
+	elseif override.repItems and override.repItems[slotName] then
+		return override.repItems[slotName]
 	end
 	return itemsTab.items[slot.selItemId]
 end
