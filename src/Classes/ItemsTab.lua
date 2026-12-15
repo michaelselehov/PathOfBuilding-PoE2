@@ -1326,6 +1326,10 @@ function ItemsTabClass:Load(xml, dbFileName)
 	self.itemSets = { }
 	self.itemSetOrderList = { }
 	self.tradeQuery.statSortSelectionList = { }
+	self.tradeQuery.optimiseRunes = false
+	self.tradeQuery.optimiseDefenceRunes = false
+	self.tradeQuery.prioritiseResistCap = false
+	self.tradeQuery.lockedRuneSlots = { }
 	for _, node in ipairs(xml) do
 		if node.elem == "Item" then
 			local item = new("Item"):Item("")
@@ -1420,6 +1424,12 @@ function ItemsTabClass:Load(xml, dbFileName)
 			end
 			t_insert(self.itemSetOrderList, itemSet.id)
 		elseif node.elem == "TradeSearchWeights" then
+			self.tradeQuery.optimiseRunes = node.attrib.optimiseRunes == "true"
+			self.tradeQuery.optimiseDefenceRunes = node.attrib.optimiseDefenceRunes == "true"
+			self.tradeQuery.prioritiseResistCap = node.attrib.prioritiseResistCap == "true"
+			for slotName in (node.attrib.lockedRuneSlots or ""):gmatch("[^,]+") do
+				self.tradeQuery.lockedRuneSlots[slotName] = true
+			end
 			for _, child in ipairs(node) do
 				local statSort = {
 					label = child.attrib.label,
@@ -1523,7 +1533,13 @@ function ItemsTabClass:Save(xml)
 	end
 	if self.tradeQuery.statSortSelectionList then
 		local parent = {
-			elem = "TradeSearchWeights"
+			elem = "TradeSearchWeights",
+			attrib = {
+				optimiseRunes = tostring(self.tradeQuery.optimiseRunes),
+				optimiseDefenceRunes = tostring(self.tradeQuery.optimiseDefenceRunes),
+				prioritiseResistCap = tostring(self.tradeQuery.prioritiseResistCap),
+				lockedRuneSlots = self.tradeQuery:GetLockedRuneSlotsString(),
+			}
 		}
 		for _, statSort in ipairs(self.tradeQuery.statSortSelectionList) do
 			if statSort.weightMult and statSort.weightMult > 0 then
@@ -3910,7 +3926,8 @@ function ItemsTabClass:FormatItemSource(text)
 			   :gsub("prophecy{([^}]+)}",colorCodes.PROPHECY.."%1"..colorCodes.SOURCE)
 end
 
-function ItemsTabClass:AddItemTooltip(tooltip, item, slot, dbMode, maxWidth)
+---@param runeSwap? { slotName: string, item: Item, equippedItems: table<string, Item>, changes: RuneChange[] } Rune changes to include when comparing the item in the given slot
+function ItemsTabClass:AddItemTooltip(tooltip, item, slot, dbMode, maxWidth, runeSwap)
 	local fontSizeSmall = main.showFlavourText and 16 or 14
 	local fontSizeBig = main.showFlavourText and 18 or 16
 	local fontSizeTitle = main.showFlavourText and 22 or 20
@@ -4690,6 +4707,9 @@ function ItemsTabClass:AddItemTooltip(tooltip, item, slot, dbMode, maxWidth)
 
 		local function getReplacedItemAndOutput(compareSlot)
 			local selItem = self.items[compareSlot.selItemId]
+			if runeSwap and runeSwap.slotName == compareSlot.slotName then
+				return selItem, calcFunc({ repSlotName = compareSlot.slotName, repItem = runeSwap.item, repItems = runeSwap.equippedItems })
+			end
 			local output = calcFunc({ repSlotName = compareSlot.slotName, repItem = item ~= selItem and item or nil })
 			return selItem, output
 		end
@@ -4704,6 +4724,9 @@ function ItemsTabClass:AddItemTooltip(tooltip, item, slot, dbMode, maxWidth)
 				header = string.format("^7Equipping this item in %s will give you:%s",
 					compareSlot.label or compareSlot.slotName,
 					selItem and "\n(replacing " .. colorCodes[selItem.rarity] .. selItem.name .. "^7)" or "")
+				if runeSwap and runeSwap.slotName == compareSlot.slotName and runeSwap.changes[1] then
+					header = header .. "\n^7(including the rune changes listed below)"
+				end
 			end
 			self.build:AddStatComparesToTooltip(tooltip, calcBase, output, header)
 		end

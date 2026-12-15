@@ -8,6 +8,7 @@
 local dkjson = require "dkjson"
 local itemSlotHelper = LoadModule("Modules/ItemSlotHelper")
 local tradeHelpers = require("Classes.TradeHelpers")
+local runeOptimiser = LoadModule("Modules/RuneOptimiser")
 
 local get_time = os.time
 local t_insert = table.insert
@@ -37,9 +38,21 @@ function TradeQueryClass:TradeQuery(itemsTab)
 	self.resultTbl = { }
 	self.sortedResultTbl = { }
 	self.itemIndexTbl = { }
+	-- results picked by the user, keyed by row
+	self.chosenResults = { }
+	-- slots whose equipped items keep their runes
+	self.lockedRuneSlots = { }
+	self.changeableRunesCache = setmetatable({ }, { __mode = "k" })
 	-- tooltip acceleration tables
 	self.onlyWeightedBaseOutput = { }
 	self.lastComparedWeightList = { }
+
+	-- rune optimisation settings, saved with the build
+	self.optimiseRunes = false
+	self.optimiseDefenceRunes = false
+	self.prioritiseResistCap = false
+	-- rows waiting for their runes to be optimised, the first one is being worked on
+	self.runeJobs = { }
 
 	-- default set of trade item sort selection
 	self.slotTables = { }
@@ -274,10 +287,16 @@ local function isSameAsDefaultList(list)
 end
 
 -- Opens the item pricing popup
+-- Position of the checkboxes for changing runes, to the right of the other controls in a row
+local runeColumnX = 891
+
 function TradeQueryClass:PriceItem()
 	self.tradeQueryGenerator = new("TradeQueryGenerator"):TradeQueryGenerator(self)
 	main.onFrameFuncs["TradeQueryGenerator"] = function()
 		self.tradeQueryGenerator:OnFrame()
+	end
+	main.onFrameFuncs["TradeQueryRunes"] = function()
+		self:ProcessRuneJobs()
 	end
 
 	-- Set main Price Builder pane height and width
@@ -455,6 +474,39 @@ Highest Weight - Displays the order retrieved from trade]]
 	self.controls.itemSortSelection:SetSel(self.pbItemSortSelectionIndex, true)
 	self.controls.itemSortSelectionLabel = new("LabelControl"):LabelControl({ "TOPRIGHT", self.controls.itemSortSelection, "TOPLEFT" }, { -4, 0, 56, 16 }, "^7Sort By:")
 
+	-- Rune optimisation, right aligned while leaving room for the rune column
+	local function refreshResults()
+		self:RefreshRuneResults()
+	end
+	self.controls.prioritiseResistCap = new("CheckBoxControl"):CheckBoxControl({ "TOPRIGHT", self.controls.StatWeightMultipliersButton, "BOTTOMRIGHT" }, { -48, row_vertical_padding + 1, 18 }, "Prioritise res. cap:", function(state)
+		self.prioritiseResistCap = state
+		refreshResults()
+	end, [[Choose runes which bring elemental resistances as close to their maximum as possible,
+raising the lowest one first, and only then look at the search weights.
+If disabled, resistances may drop below their maximum when the search weights make up for it.
+
+This only affects how runes are chosen. Items are still sorted by the search weights.]], self.prioritiseResistCap)
+	self.controls.optimiseDefenceRunes = new("CheckBoxControl"):CheckBoxControl({ "TOPRIGHT", self.controls.prioritiseResistCap, "TOPLEFT" }, { -140, 0, 18 }, "Use Iron Runes:", function(state)
+		self.optimiseDefenceRunes = state
+		refreshResults()
+	end, [[Also allow replacing resistance runes in armour with Iron Runes of the same tier, and Iron Runes with resistance runes.
+This takes noticeably longer.]], self.optimiseDefenceRunes)
+	self.controls.optimiseRunes = new("CheckBoxControl"):CheckBoxControl({ "TOPRIGHT", self.controls.optimiseDefenceRunes, "TOPLEFT" }, { -120, 0, 18 }, "Optimise runes:", function(state)
+		self.optimiseRunes = state
+		refreshResults()
+	end, [[Evaluate each result with the best elemental resistance runes in it and in your other equipped items.
+Runes are only replaced by runes of the same tier. Their cost is not considered, and empty sockets are left empty.
+The changes are listed in the tooltip of each result.
+
+Your current runes are assumed to be optimal already, use "Optimise current runes" first if they aren't.]], self.optimiseRunes)
+	self.controls.prioritiseResistCap.enabled = function() return self.optimiseRunes end
+	self.controls.optimiseDefenceRunes.enabled = function() return self.optimiseRunes end
+	self.controls.runeColumnLabel = new("LabelControl"):LabelControl({ "TOP", self.controls.tradeTypeSelection, "TOPLEFT" }, { runeColumnX + 9, 6, 0, 14 }, "^7Runes")
+	self.controls.runeColumnLabel.shown = function() return self.optimiseRunes end
+	self.controls.runeProgress = new("LabelControl"):LabelControl({ "LEFT", self.controls.tradeTypeSelection, "RIGHT" }, { 8, 0, 0, 16 }, function()
+		return self:GetRuneProgressText()
+	end)
+
 	-- Realm selection
 	self.controls.realmLabel = new("LabelControl"):LabelControl({ "LEFT", self.controls.setSelect, "RIGHT" }, { 18, 0, 20, row_height - 4 }, "^7Realm:")
 	self.controls.realm = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.realmLabel, "RIGHT" }, { 6, 0, 150, row_height }, self.realmDropList, function(index, value)
@@ -581,6 +633,10 @@ Highest Weight - Displays the order retrieved from trade]]
 	self.controls.sectionAnchor = new("LabelControl"):LabelControl({ "LEFT", self.controls.tradeTypeSelection, "LEFT" }, { 0, row_vertical_padding, 0, 0 }, "")
 	top_pane_alignment_ref = {"TOPLEFT", self.controls.sectionAnchor, "TOPLEFT"}
 	local scrollBarShown = #slotTables > 21 -- clipping starts beyond this
+	if scrollBarShown then
+		-- the pane gets wider, while the rune column stays next to the rows
+		self.controls.prioritiseResistCap.x = self.controls.prioritiseResistCap.x - 25
+	end
 	-- dynamically hide rows that are above or below the scrollBar
 	local hideRowFunc = function(self, index)
 		if scrollBarShown then
@@ -655,7 +711,7 @@ Highest Weight - Displays the order retrieved from trade]]
 	local effective_row_count = row_count - ((scrollBarShown and #slotTables >= 19) and #slotTables-19 or 0) + 2 + 2 -- Two top menu rows, two bottom rows, slots after #19 overlap the other controls at the bottom of the pane
 	self.effective_rows_height = row_height * (effective_row_count - #slotTables + (18 - (#slotTables > 37 and 3 or 0))) -- scrollBar height, "18 - slotTables > 37" logic is fine tuning whitespace after last row
 	self.pane_height = (row_height + row_vertical_padding) * effective_row_count + 3 * pane_margins_vertical + row_height / 2
-	local pane_width = 915 + (scrollBarShown and 25 or 0)
+	local pane_width = 943 + (scrollBarShown and 25 or 0)
 
 	self.controls.scrollBar = new("ScrollBarControl"):ScrollBarControl({ "TOPRIGHT", self.controls["StatWeightMultipliersButton"], "TOPRIGHT" }, { 0, 25, 18, 0 }, 50, "VERTICAL", false)
 	self.controls.scrollBar.shown = function() return scrollBarShown end
@@ -664,6 +720,19 @@ Highest Weight - Displays the order retrieved from trade]]
 	self.controls.close = new("ButtonControl"):ButtonControl({ "BOTTOM", nil, "BOTTOM" }, { 0, -pane_margins_vertical, 90, row_height }, "Done", function()
 		main:ClosePopup()
 	end)
+
+	self.controls.optimiseCurrentRunes = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", nil, "BOTTOMLEFT" }, { pane_margins_horizontal, -pane_margins_vertical, 170, row_height }, function()
+		return self.currentRunesJob and "Calculating..." or "Optimise current runes"
+	end, function()
+		self.currentRunesJob = { }
+	end)
+	self.controls.optimiseCurrentRunes.enabled = function()
+		return not self.currentRunesJob
+	end
+	self.controls.optimiseCurrentRunes.tooltipText = [[Find the best resistance runes for the items you have equipped, using the search weights
+and the "Use Iron Runes", "Prioritise res. cap" and per item settings as they are ticked,
+even while "Optimise runes" is disabled.
+The changes are shown before anything is applied.]]
 
 	self.controls.pbNotice = new("LabelControl"):LabelControl({ "BOTTOMRIGHT", nil, "BOTTOMRIGHT" }, { -row_height - pane_margins_vertical - row_vertical_padding, -pane_margins_vertical, 300, row_height }, "")
 
@@ -891,9 +960,363 @@ function TradeQueryClass:GetResultScorePercent(evaluation)
 	return totalWeight > 0 and scorePercent / totalWeight or nil
 end
 
+-- Evaluates the results again after a setting for runes has changed
+function TradeQueryClass:RefreshRuneResults()
+	self.itemsTab.modFlag = true
+	for row_idx in pairs(self.resultTbl) do
+		self:UpdateControlsWithItems(row_idx, true)
+	end
+end
+
+-- Returns e.g. "Boots,Helmet"
+---@return string
+function TradeQueryClass:GetLockedRuneSlotsString()
+	local slotNames = { }
+	for slotName in pairs(self.lockedRuneSlots) do
+		t_insert(slotNames, slotName)
+	end
+	t_sort(slotNames)
+	return table.concat(slotNames, ",")
+end
+
+-- Whether the item equipped in a slot has any runes which could be exchanged
+---@param slotName string
+---@return boolean
+function TradeQueryClass:HasChangeableRunes(slotName)
+	local item = self:GetItemsWithRunes()[slotName]
+	if not item or not item.runes[1] then
+		return false
+	end
+	-- this is checked on every frame
+	local runes = table.concat(item.runes, ",")
+	local cached = self.changeableRunesCache[item]
+	if not cached or cached.runes ~= runes then
+		local kinds = { runeOptimiser.kinds.elementalResistance, runeOptimiser.kinds.localDefences }
+		cached = { runes = runes, changeable = #runeOptimiser.GetSockets(self.itemsTab, { [slotName] = item }, kinds) > 0 }
+		self.changeableRunesCache[item] = cached
+	end
+	return cached.changeable
+end
+
+-- Flasks and charms don't provide anything that runes could make up for, and Megalomaniac is evaluated by its passives
+---@param slotName string
+---@return boolean
+function TradeQueryClass:ShouldOptimiseRunes(slotName)
+	return self.optimiseRunes and slotName ~= "Megalomaniac" and not slotName:match("^Flask") and not slotName:match("^Charm")
+end
+
+local function getRowItemSlotName(slotTbl)
+	local jewelNodeId = slotTbl.nodeId or slotTbl.selectedJewelNodeId
+	return jewelNodeId and "Jewel " .. tostring(jewelNodeId) or slotTbl.slotName
+end
+
+-- Everything that the choice of runes depends on, apart from the result itself
+function TradeQueryClass:GetRuneState()
+	return {
+		calcFunc = (self.itemsTab.build.calcsTab:GetMiscCalculator()),
+		statWeights = self.statSortSelectionList,
+		optimiseDefenceRunes = self.optimiseDefenceRunes,
+		prioritiseResistCap = self.prioritiseResistCap,
+		lockedRuneSlots = self:GetLockedRuneSlotsString(),
+	}
+end
+
+function TradeQueryClass:IsRuneStateCurrent(state)
+	for key, value in pairs(self:GetRuneState()) do
+		if state[key] ~= value then
+			return false
+		end
+	end
+	return true
+end
+
+-- Returns the optimised runes of a result, unless they are missing or outdated
+function TradeQueryClass:GetRuneSwap(result)
+	return self.optimiseRunes and result.runeSwap and self:IsRuneStateCurrent(result.runeSwap.state) and result.runeSwap or nil
+end
+
+-- Returns the equipped items which are part of the calculations, keyed by slot name
+---@return table<string, Item>
+function TradeQueryClass:GetItemsWithRunes()
+	local mainEnv = self.itemsTab.build.calcsTab.mainEnv
+	local weaponSet = mainEnv and mainEnv.weaponSet or self.itemsTab.activeItemSet.weaponSet
+	local items = { }
+	for _, slot in pairs(self.itemsTab.orderedSlots) do
+		local item = self.itemsTab.items[slot.selItemId]
+		if item and not slot.nodeId and (not slot.weaponSet or slot.weaponSet == weaponSet) then
+			items[slot.slotName] = item
+		end
+	end
+	return items
+end
+
+---@param items table<string, Item> Items keyed by slot name
+---@param state table See GetRuneState
+---@param getOutput fun(changedItems: table<string, Item>): Output
+---@param onEvaluate? fun() Called after each calculation
+---@param newItemSlotName? string The slot of an item which isn't equipped yet, so its runes can always be chosen
+---@return RuneOptimiserResult
+function TradeQueryClass:OptimiseRunes(items, state, getOutput, onEvaluate, newItemSlotName)
+	local _, baseOutput = self.itemsTab.build.calcsTab:GetMiscCalculator()
+	local kinds = { runeOptimiser.kinds.elementalResistance }
+	if state.optimiseDefenceRunes then
+		t_insert(kinds, runeOptimiser.kinds.localDefences)
+	end
+	local changeableItems = { }
+	for slotName, item in pairs(items) do
+		if slotName == newItemSlotName or not self.lockedRuneSlots[slotName] then
+			changeableItems[slotName] = item
+		end
+	end
+	return runeOptimiser.Optimise(items, runeOptimiser.GetSockets(self.itemsTab, changeableItems, kinds), function(changedItems)
+		local output = getOutput(changedItems)
+		local weight = self.tradeQueryGenerator.WeightedRatioOutputs(baseOutput, self:ReduceOutput(output), state.statWeights)
+		return weight, state.prioritiseResistCap and runeOptimiser.GetResistShortage(output) or 0
+	end, { onEvaluate = onEvaluate })
+end
+
+---@class RuneSwap
+---@field state table The state this is based on, see GetRuneState
+---@field slotName string
+---@field item Item The new item with its best runes
+---@field equippedItems table<string, Item> Equipped items whose runes changed, keyed by slot name
+---@field changes RuneChange[]
+---@field weight number
+
+-- Finds the best runes for a new item and the equipped items
+---@param slotName string
+---@param newItem Item
+---@param state table See GetRuneState
+---@param onEvaluate? fun() Called after each calculation
+---@return RuneSwap
+function TradeQueryClass:OptimiseItemRunes(slotName, newItem, state, onEvaluate)
+	local items = self:GetItemsWithRunes()
+	items[slotName] = newItem
+
+	-- separates the result from the equipped items
+	local function splitItems(changedItems)
+		local equippedItems = copyTable(changedItems, true)
+		equippedItems[slotName] = nil
+		return changedItems[slotName] or newItem, equippedItems
+	end
+	local optimised = self:OptimiseRunes(items, state, function(changedItems)
+		local item, equippedItems = splitItems(changedItems)
+		return state.calcFunc({ repSlotName = slotName, repItem = item, repItems = equippedItems })
+	end, onEvaluate, slotName)
+
+	local item, equippedItems = splitItems(optimised.items)
+	return { state = state, slotName = slotName, item = item, equippedItems = equippedItems, changes = optimised.changes, weight = optimised.score }
+end
+
+-- Whether the results of a row are still shown without their rune changes
+function TradeQueryClass:IsRuneJobPending(row_idx)
+	for _, job in ipairs(self.runeJobs) do
+		if job.row_idx == row_idx then
+			return true
+		end
+	end
+	return false
+end
+
+-- Starts optimising runes for all results of a row which need it
+function TradeQueryClass:QueueRuneJob(row_idx)
+	if not self.slotTables[row_idx] or not self:ShouldOptimiseRunes(self.slotTables[row_idx].slotName) then
+		return
+	end
+	if self:IsRuneJobPending(row_idx) then
+		return
+	end
+	for _, result in ipairs(self.resultTbl[row_idx] or { }) do
+		if not self:GetRuneSwap(result) then
+			t_insert(self.runeJobs, { row_idx = row_idx })
+			return
+		end
+	end
+end
+
+function TradeQueryClass:IsTraderOpen()
+	for _, popup in ipairs(main.popups) do
+		if popup.controls == self.controls then
+			return true
+		end
+	end
+	return false
+end
+
+-- Replaces equipped items with copies which have other runes
+---@param items table<string, Item> See RuneOptimiserResult
+function TradeQueryClass:ApplyRuneChanges(items)
+	for _, item in pairs(items) do
+		-- the original is left untouched, as undo states refer to its contents
+		self.itemsTab:AddItem(item, true)
+	end
+	self.itemsTab:PopulateSlots()
+	self.itemsTab:AddUndoState()
+	self.itemsTab.build.buildFlag = true
+	-- the results are compared with the new runes as soon as the build has been recalculated
+	self.outdatedCalcFunc = self.itemsTab.build.calcsTab:GetMiscCalculator()
+end
+
+-- Shows how the runes of the equipped items can be improved
+---@param state table See GetRuneState
+---@param optimised RuneOptimiserResult
+function TradeQueryClass:OpenCurrentRunesPopup(state, optimised)
+	local lockedSlots = { }
+	for slotName in pairsSortByKey(self.lockedRuneSlots) do
+		if self:HasChangeableRunes(slotName) then
+			t_insert(lockedSlots, slotName)
+		end
+	end
+	local lockedText = lockedSlots[1] and "^7Left unchanged as configured: " .. table.concat(lockedSlots, ", ")
+	if not optimised.changes[1] then
+		local message = "Your current runes are already the best ones for these search weights."
+		main:OpenMessagePopup("Optimise current runes", lockedText and message .. "\n" .. lockedText or message)
+		return
+	end
+	local _, baseOutput = self.itemsTab.build.calcsTab:GetMiscCalculator()
+	local output = state.calcFunc({ repItems = optimised.items })
+	local lines = { "^7Rune changes:" }
+	for _, change in ipairs(optimised.changes) do
+		t_insert(lines, s_format("^7%s #%d: %s -> %s", change.slotName, change.index, change.from, change.to))
+	end
+	t_insert(lines, lockedText)
+	t_insert(lines, "")
+	local function addChange(label, percentChange)
+		t_insert(lines, s_format("^7%s: %s%+.1f%%", label, percentChange >= 0 and colorCodes.POSITIVE or colorCodes.NEGATIVE, percentChange))
+	end
+	local statDetails = self:ComputeStatDetails(baseOutput, output)
+	for _, detail in ipairs(statDetails) do
+		addChange(detail.label, detail.percentChange)
+	end
+	local scorePercent = self:GetResultScorePercent({ statDetails = statDetails })
+	if scorePercent then
+		addChange("Overall", scorePercent)
+	end
+	t_insert(lines, "")
+	for _, element in ipairs({ "Fire", "Cold", "Lightning" }) do
+		local resist, newResist = baseOutput[element .. "Resist"], output[element .. "Resist"]
+		local missing = output["Missing" .. element .. "Resist"] or 0
+		t_insert(lines, s_format("^7%s Resistance: %d%% -> %s%d%%^7 (maximum %d%%)", element, resist, missing > 0 and colorCodes.WARNING or "^7", newResist, newResist + missing))
+	end
+	main:OpenConfirmPopup("Optimise current runes", table.concat(lines, "\n"), "Apply", function()
+		self:ApplyRuneChanges(optimised.items)
+	end)
+end
+
+-- Works on the runes of the equipped items for a short time, see ProcessRuneJobs
+function TradeQueryClass:ProcessCurrentRunesJob()
+	local job = self.currentRunesJob
+	if not self:IsTraderOpen() then
+		self.currentRunesJob = nil
+		return
+	end
+	if not job.co or not self:IsRuneStateCurrent(job.state) then
+		job.state = self:GetRuneState()
+		job.co = coroutine.create(function()
+			return self:OptimiseRunes(self:GetItemsWithRunes(), job.state, function(changedItems)
+				return job.state.calcFunc({ repItems = changedItems })
+			end, function()
+				if GetTime() - job.resumeTime > 50 then
+					coroutine.yield()
+				end
+			end)
+		end)
+	end
+	job.resumeTime = GetTime()
+	local success, result = coroutine.resume(job.co)
+	if not success then
+		self.currentRunesJob = nil
+		if launch.devMode then
+			error(result)
+		end
+		self:SetNotice(self.controls.pbNotice, colorCodes.NEGATIVE .. "Failed to optimise runes")
+	elseif coroutine.status(job.co) == "dead" then
+		self.currentRunesJob = nil
+		self:OpenCurrentRunesPopup(job.state, result)
+	end
+end
+
+-- Works on the first queued row for a short time, so that the interface stays responsive
+function TradeQueryClass:ProcessRuneJobs()
+	if self.outdatedCalcFunc and self.outdatedCalcFunc ~= self.itemsTab.build.calcsTab:GetMiscCalculator() then
+		self.outdatedCalcFunc = nil
+		if self:IsTraderOpen() then
+			self:RefreshRuneResults()
+		end
+	end
+	if self.currentRunesJob then
+		self:ProcessCurrentRunesJob()
+		return
+	end
+	local job = self.runeJobs[1]
+	if not job then
+		return
+	end
+	local results = self.resultTbl[job.row_idx]
+	if not results or not self.optimiseRunes or not self:IsTraderOpen() then
+		-- the row is queued again when the trader is opened the next time
+		t_remove(self.runeJobs, 1)
+		return
+	end
+	if not job.co or job.results ~= results or not self:IsRuneStateCurrent(job.state) then
+		job.results = results
+		job.state = self:GetRuneState()
+		job.done = 0
+		local function yieldIfNeeded()
+			if GetTime() - job.resumeTime > 50 then
+				coroutine.yield()
+			end
+		end
+		job.co = coroutine.create(function()
+			for _, result in ipairs(results) do
+				if not self:GetRuneSwap(result) then
+					local item = new("Item"):Item(result.item_string)
+					result.runeSwap = self:OptimiseItemRunes(getRowItemSlotName(self.slotTables[job.row_idx]), item, job.state, yieldIfNeeded)
+				end
+				job.done = job.done + 1
+				yieldIfNeeded()
+			end
+		end)
+	end
+	job.resumeTime = GetTime()
+	local success, errMsg = coroutine.resume(job.co)
+	if not success then
+		t_remove(self.runeJobs, 1)
+		if launch.devMode then
+			error(errMsg)
+		end
+		self:SetNotice(self.controls.pbNotice, colorCodes.NEGATIVE .. "Failed to optimise runes")
+	elseif coroutine.status(job.co) == "dead" then
+		t_remove(self.runeJobs, 1)
+		self:UpdateControlsWithItems(job.row_idx, true)
+	end
+end
+
+function TradeQueryClass:GetRuneProgressText()
+	local job = self.runeJobs[1]
+	if not job or not job.results then
+		return ""
+	end
+	return s_format("^7Optimising runes: %d/%d", job.done, #job.results)
+end
+
+-- Returns e.g. "Cold 74/75" for each elemental resistance which drops below its maximum
+local function getLostResistCaps(baseOutput, output)
+	local lostCaps = { }
+	for _, element in ipairs({ "Fire", "Cold", "Lightning" }) do
+		local missing = output["Missing" .. element .. "Resist"] or 0
+		if missing > 0 and (baseOutput["Missing" .. element .. "Resist"] or 0) <= 0 then
+			local resist = output[element .. "Resist"]
+			t_insert(lostCaps, s_format("%s %d/%d", element, resist, resist + missing))
+		end
+	end
+	return lostCaps
+end
+
 -- Method to evaluate a result by getting it's output and weight
 function TradeQueryClass:GetResultEvaluation(row_idx, result_index, calcFunc, baseOutput)
 	local result = self.resultTbl[row_idx][result_index]
+	local runeSwap = self:GetRuneSwap(result)
 	if not calcFunc then -- Always evaluate when calcFunc is given
 		calcFunc, baseOutput = self.itemsTab.build.calcsTab:GetMiscCalculator()
 		local onlyWeightedBaseOutput = self:ReduceOutput(baseOutput)
@@ -904,7 +1327,7 @@ function TradeQueryClass:GetResultEvaluation(row_idx, result_index, calcFunc, ba
 			self.lastComparedWeightList[row_idx] = { }
 		end
 		-- If the interesting stats are the same (the build hasn't changed) and result has already been evaluated, then just return that
-		if result.evaluation and tableDeepEquals(onlyWeightedBaseOutput, self.onlyWeightedBaseOutput[row_idx][result_index]) and tableDeepEquals(self.statSortSelectionList, self.lastComparedWeightList[row_idx][result_index]) then
+		if result.evaluation and result.evaluation.runeSwap == runeSwap and tableDeepEquals(onlyWeightedBaseOutput, self.onlyWeightedBaseOutput[row_idx][result_index]) and tableDeepEquals(self.statSortSelectionList, self.lastComparedWeightList[row_idx][result_index]) then
 			return result.evaluation
 		end
 		self.onlyWeightedBaseOutput[row_idx][result_index] = onlyWeightedBaseOutput
@@ -912,7 +1335,6 @@ function TradeQueryClass:GetResultEvaluation(row_idx, result_index, calcFunc, ba
 	end
 
 	local slotTbl = self.slotTables[row_idx]
-	local jewelNodeId = slotTbl.nodeId or slotTbl.selectedJewelNodeId
 	if slotTbl.slotName == "Megalomaniac" then
 		local addedNodes = {}
 		for nodeName in (result.item_string.."\r\n"):gmatch("Allocates (.-)\r?\n") do
@@ -928,14 +1350,15 @@ function TradeQueryClass:GetResultEvaluation(row_idx, result_index, calcFunc, ba
 		local statDetails = self:ComputeStatDetails(baseOutput, fullNewOutput)
 		result.evaluation = {{ output = output, weight = weight, statDetails = statDetails }}
 	else
-		local slotName = jewelNodeId and "Jewel " .. tostring(jewelNodeId) or slotTbl.slotName
-		local item = new("Item"):Item(result.item_string)
+		local slotName = getRowItemSlotName(slotTbl)
+		local item = runeSwap and runeSwap.item or new("Item"):Item(result.item_string)
 
-		local fullNewOutput = calcFunc({ repSlotName = slotName, repItem = item })
+		local fullNewOutput = calcFunc({ repSlotName = slotName, repItem = item, repItems = runeSwap and runeSwap.equippedItems })
 		local output = self:ReduceOutput(fullNewOutput)
 		local weight = self.tradeQueryGenerator.WeightedRatioOutputs(baseOutput, output, self.statSortSelectionList)
 		local statDetails = self:ComputeStatDetails(baseOutput, fullNewOutput)
-		result.evaluation = {{ output = output, weight = weight, statDetails = statDetails }}
+		local lostResistCaps = runeSwap and getLostResistCaps(baseOutput, fullNewOutput)
+		result.evaluation = {{ output = output, weight = weight, statDetails = statDetails, lostResistCaps = lostResistCaps }, runeSwap = runeSwap }
 	end
 	return result.evaluation
 end
@@ -947,6 +1370,8 @@ function TradeQueryClass:UpdateDropdownList(row_idx)
 
 	if not dropdown or not self.resultTbl[row_idx] or not self.sortedResultTbl[row_idx] then return end
 
+	self:QueueRuneJob(row_idx)
+	local runeJobPending = self:IsRuneJobPending(row_idx)
 	for result_index = 1, #self.sortedResultTbl[row_idx] do
 		local pb_index = self.sortedResultTbl[row_idx][result_index].index
 		local result = self.resultTbl[row_idx][pb_index]
@@ -959,6 +1384,13 @@ function TradeQueryClass:UpdateDropdownList(row_idx)
 			end
 			local scorePercent = eval and self:GetResultScorePercent(eval[1])
 			local scoreDetail = scorePercent and s_format("%s%+.1f%%", scorePercent >= 0 and colorCodes.POSITIVE or colorCodes.NEGATIVE, scorePercent)
+			local lostResistCaps = eval and eval[1] and eval[1].lostResistCaps
+			if scoreDetail and lostResistCaps and lostResistCaps[1] then
+				scoreDetail = s_format("%s(%s) %s", colorCodes.WARNING, table.concat(lostResistCaps, ", "), scoreDetail)
+			end
+			if scoreDetail and runeJobPending then
+				scoreDetail = colorCodes.WARNING .. "(calculating runes) " .. scoreDetail
+			end
 			t_insert(dropdownLabels, {
 				label = colorCodes[item.rarity] .. item.name .. price,
 				detail = scoreDetail,
@@ -977,7 +1409,9 @@ function TradeQueryClass:ResetResultRow(rowIdx)
 	self:UpdateDropdownList(rowIdx)
 	self.controls.fullPrice.label = "^7Total Price: " .. self:GetTotalPriceString()
 end
-function TradeQueryClass:UpdateControlsWithItems(row_idx)
+---@param row_idx integer
+---@param keepSelection? boolean Keeps the result picked by the user selected, instead of selecting the first one
+function TradeQueryClass:UpdateControlsWithItems(row_idx, keepSelection)
 	local sortMode = self.itemSortSelectionList[self.pbItemSortSelectionIndex]
 	local sortedItems, errMsg = self:SortFetchResults(row_idx, sortMode)
 	if errMsg == "MissingConversionRates" then
@@ -996,7 +1430,18 @@ function TradeQueryClass:UpdateControlsWithItems(row_idx)
 		self:SetNotice(self.controls.pbNotice, "^4No compatible items found for this slot.")
 		return
 	end
-	local pb_index = sortedItems[1].index
+	local selectedIndex = 1
+	if keepSelection then
+		for index, entry in ipairs(sortedItems) do
+			if self.resultTbl[row_idx][entry.index] == self.chosenResults[row_idx] then
+				selectedIndex = index
+				break
+			end
+		end
+	else
+		self.chosenResults[row_idx] = nil
+	end
+	local pb_index = sortedItems[selectedIndex].index
 	self.itemIndexTbl[row_idx] = pb_index
 	self.controls["priceButton".. row_idx].tooltipText = "Sorted by " .. self.itemSortSelectionList[self.pbItemSortSelectionIndex]
 	self.totalPrice[row_idx] = {
@@ -1005,6 +1450,10 @@ function TradeQueryClass:UpdateControlsWithItems(row_idx)
 	}
 	self.controls.fullPrice.label = "^7Total Price: " .. self:GetTotalPriceString()
 	self:UpdateDropdownList(row_idx)
+	local dropdown = self.controls["resultDropdown" .. row_idx]
+	if dropdown then
+		dropdown.selIndex = selectedIndex
+	end
 end
 
 -- Method to set the current result return in the pane based of an index
@@ -1108,6 +1557,23 @@ function TradeQueryClass:FilterToSafeItems(itemEntries, slotName)
 	end
 	return itemsSafe
 end
+-- Lists the rune changes which the evaluation is based on
+function TradeQueryClass:AddRuneSwapTooltip(tooltip, evaluation)
+	local changes = evaluation.runeSwap.changes
+	if not changes[1] then
+		tooltip:AddLine(16, "^7No rune changes needed")
+	else
+		tooltip:AddLine(16, "^7Evaluated with these rune changes:")
+		for _, change in ipairs(changes) do
+			tooltip:AddLine(16, s_format("^7  %s #%d: %s -> %s", change.slotName, change.index, change.from, change.to))
+		end
+	end
+	local lostResistCaps = evaluation[1].lostResistCaps
+	if lostResistCaps and lostResistCaps[1] then
+		tooltip:AddLine(16, colorCodes.WARNING .. "Below maximum resistance: " .. table.concat(lostResistCaps, ", "))
+	end
+end
+
 -- Method to generate pane elements for each item slot
 function TradeQueryClass:PriceItemRowDisplay(row_idx, top_pane_alignment_ref, row_vertical_padding, row_height)
 	local controls = self.controls
@@ -1124,6 +1590,17 @@ function TradeQueryClass:PriceItemRowDisplay(row_idx, top_pane_alignment_ref, ro
 	end
 	local nameColor = slotTbl.unique and colorCodes.UNIQUE or "^7"
 	controls["name" .. row_idx] = new("LabelControl"):LabelControl(top_pane_alignment_ref, { 0, row_idx * (row_height + row_vertical_padding), 165, row_height - 4 }, nameColor .. slotTbl.slotName)
+	if not slotTbl.nodeId and not slotTbl.unique and not slotTbl.fullName then
+		local slotName = slotTbl.slotName
+		controls["changeRunes" .. row_idx] = new("CheckBoxControl"):CheckBoxControl({ "LEFT", controls["name" .. row_idx], "LEFT" }, { runeColumnX, 0, 18 }, nil, function(state)
+			self.lockedRuneSlots[slotName] = not state or nil
+			self:RefreshRuneResults()
+		end, [[Allow changing the runes of the item you have equipped in this slot.
+Items found by a search can always get other runes.]], not self.lockedRuneSlots[slotName])
+		controls["changeRunes" .. row_idx].shown = function()
+			return self.optimiseRunes and self:HasChangeableRunes(slotName)
+		end
+	end
 	controls["bestButton" .. row_idx] = new("ButtonControl"):ButtonControl({ "LEFT", controls["name" .. row_idx], "LEFT" }, { 165 + 8, 0, 80, row_height }, "Find best", function()
 		---@param query table A table of filters
 		local function requestQueryHandler(context, query, errMsg)
@@ -1306,6 +1783,7 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 	controls["changeButton"..row_idx].shown = function() return self.resultTbl[row_idx] end
 	controls["resultDropdown" .. row_idx] = new("DropDownControl"):DropDownControl({ "TOPLEFT", controls["changeButton" .. row_idx], "TOPRIGHT" }, { 8, 0, 351, row_height }, {}, function(index)
 		self.itemIndexTbl[row_idx] = self.sortedResultTbl[row_idx][index].index
+		self.chosenResults[row_idx] = self.resultTbl[row_idx][self.itemIndexTbl[row_idx]]
 		self:SetFetchResultReturn(row_idx, self.itemIndexTbl[row_idx])
 	end)
 	controls["resultDropdown"..row_idx].enableDroppedWidth = true
@@ -1324,9 +1802,13 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 		local item = new("Item"):Item(result.item_string)
 		tooltip:Clear()
 		local tooltipSlot = slotTbl.selectedJewelNodeId and self.itemsTab.sockets[slotTbl.selectedJewelNodeId] or activeSlot
-		self.itemsTab:AddItemTooltip(tooltip, item, tooltipSlot)
-		tooltip:AddSeparator(10)
 		local eval = result.evaluation
+		self.itemsTab:AddItemTooltip(tooltip, item, tooltipSlot, nil, nil, eval and eval.runeSwap)
+		tooltip:AddSeparator(10)
+		if self:IsRuneJobPending(row_idx) then
+			tooltip:AddLine(20, colorCodes.WARNING .. "Rune changes are still being calculated")
+			tooltip:AddSeparator(10)
+		end
 		if eval and eval[1] and eval[1].statDetails then
 			local scorePercent = self:GetResultScorePercent(eval[1])
 			local scoreColor = scorePercent and scorePercent >= 0 and colorCodes.POSITIVE or colorCodes.NEGATIVE
@@ -1338,6 +1820,10 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 			if scorePercent then
 				tooltip:AddLine(16, s_format("  %sOverall: %+.1f%%", scoreColor, scorePercent))
 			end
+			tooltip:AddSeparator(10)
+		end
+		if eval and eval.runeSwap then
+			self:AddRuneSwapTooltip(tooltip, eval)
 			tooltip:AddSeparator(10)
 		end
 		tooltip:AddLine(16, string.format("^7Price: %s %s", result.amount, result.currency))
