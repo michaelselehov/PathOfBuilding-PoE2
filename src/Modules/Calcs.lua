@@ -76,6 +76,7 @@ end
 ---@field removeNodes table<Node|number, boolean>? A set of passive nodes. Only keyed by node id for anointed nodes.
 ---@field repSlotName string? The name of the replaced item slot
 ---@field repItem Item?
+---@field repItems table<string, Item>? Further replaced items keyed by slot name, e.g. equipped items with other runes. They must fit the same slots as the originals; repSlotName takes precedence.
 ---@field toggleFlask Item? Item object used as a table key.
 ---@field toggleCharm Item? Item object used as a table key.
 ---@field conditions string[]?
