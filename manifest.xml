@@ -1367,7 +1367,7 @@
 	<File name="Modules/DataLegionLookUpTableHelper.lua" part="program" sha1="170699925a438275137ba621206800e29f453eb3" />
 	<File name="Modules/ItemSlotHelper.lua" part="program" sha1="72d614f0cdaf15826d86d1096e8121f182142074" />
 	<File name="Modules/ItemTools.lua" part="program" sha1="b9b48d49bb4c13b7bc897366acd9f1002da69f1a" />
-	<File name="Modules/Main.lua" part="program" sha1="9058fc0dae8accccb44a25efcd9a3e3b9d66edb2" />
+	<File name="Modules/Main.lua" part="program" sha1="7e16b84314f573b076523ff19b3a830ac76b4b9f" />
 	<File name="Modules/ModParser.lua" part="program" sha1="d7025a5d99bc3c2e4b61d0891ef89c0cea8a037f" />
 	<File name="Modules/ModTools.lua" part="program" sha1="bcce748f2062e311a0954b051dc5bfa29206b7a7" />
 	<File name="Modules/RuneOptimiser.lua" part="program" sha1="112adb9e3085881577933f559688e8aadf00f808" />
