@@ -333,7 +333,9 @@ function DropDownClass:Draw(viewPort, noTooltip)
 			selLabel = selItem
 		end
 	end
-	SetViewport(x + 2, y + 2, width - height, lineHeight)
+	local detailX = selDetail and width - DrawStringWidth(lineHeight, "VAR", selDetail) - 22
+	-- cut the label off before the detail, so that they don't overlap
+	SetViewport(x + 2, y + 2, detailX and m_max(1, m_min(width - height, detailX - 4)) or width - height, lineHeight)
 	DrawString(0, 0, "LEFT", lineHeight, "VAR", selLabel or "")
 	if selStrikethrough then
 		drawStrikethrough(selLabel, 0, lineHeight)
@@ -341,8 +343,8 @@ function DropDownClass:Draw(viewPort, noTooltip)
 		SetDrawColor(textColor, textColor, textColor)
 	end
 	if selDetail ~= nil then
-		local dx = DrawStringWidth(lineHeight, "VAR", selDetail)
-		DrawString(width - dx - 22, 0, "LEFT", lineHeight, "VAR", selDetail)
+		SetViewport(x + 2, y + 2, width - height, lineHeight)
+		DrawString(detailX, 0, "LEFT", lineHeight, "VAR", selDetail)
 	end
 	SetViewport()
 
