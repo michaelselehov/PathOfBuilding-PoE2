@@ -956,6 +956,10 @@ Implicits: 0]]
 
 	-- Resistances can be worth more if runes are moved around, see PrepareRunes
 	local runeState = slot and not options.special and self.queryTab:ShouldOptimiseRunes(slot.slotName) and self.queryTab:GetRuneState() or nil
+	if runeState then
+		-- these can differ from the weights of the trader
+		runeState.statWeights = options.statWeights
+	end
 	if runeState and self.lastAugmentBehaviour == "Copy Current" and existingItem and existingItem.itemSocketCount > 0 then
 		self.itemsTab:CopyAnointsAndAugments(testItem, true, true, slot.slotName)
 	end
