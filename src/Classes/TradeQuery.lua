@@ -40,6 +40,9 @@ function TradeQueryClass:TradeQuery(itemsTab)
 	self.itemIndexTbl = { }
 	-- results picked by the user, keyed by row
 	self.chosenResults = { }
+	-- rows whose results are already in a meaningful order
+	self.keepResultOrder = { }
+	self.upgradeFinder = new("TradeUpgradeFinder"):TradeUpgradeFinder(self)
 	-- slots whose equipped items keep their runes
 	self.lockedRuneSlots = { }
 	self.changeableRunesCache = setmetatable({ }, { __mode = "k" })
@@ -459,6 +462,7 @@ on trade site to work on other leagues and realms)]]
 	}
 	self.controls.itemSortSelection = new("DropDownControl"):DropDownControl({ "TOPRIGHT", self.controls.StatWeightMultipliersButton, "TOPLEFT" }, { -8, 0, 170, row_height }, self.itemSortSelectionList, function(index, value)
 		self.pbItemSortSelectionIndex = index
+		self.keepResultOrder = { }
 		for row_idx, _ in pairs(self.resultTbl) do
 			self:UpdateControlsWithItems(row_idx)
 		end
@@ -920,9 +924,10 @@ local function getTradeStatRatio(baseOutput, newOutput, statTable)
 	return m_min(newStat / ((baseStat ~= 0) and baseStat or 1), data.misc.maxStatIncrease)
 end
 
-function TradeQueryClass:ComputeStatDetails(baseOutput, newOutput)
+---@param stats? table[] Defaults to the search weights
+function TradeQueryClass:ComputeStatDetails(baseOutput, newOutput, stats)
 	local details = {}
-	for _, statTable in ipairs(self.statSortSelectionList) do
+	for _, statTable in ipairs(stats or self.statSortSelectionList) do
 		local statRatio = getTradeStatRatio(baseOutput, newOutput, statTable)
 		local percentChange = (statRatio - 1) * 100
 		if statTable.transform then
@@ -1047,8 +1052,9 @@ end
 ---@param getOutput fun(changedItems: table<string, Item>): Output
 ---@param onEvaluate? fun() Called after each calculation
 ---@param newItemSlotName? string The slot of an item which isn't equipped yet, so its runes can always be chosen
+---@param getScore? fun(output: Output): number, number? Replaces the search weights, see RuneOptimiser
 ---@return RuneOptimiserResult
-function TradeQueryClass:OptimiseRunes(items, state, getOutput, onEvaluate, newItemSlotName)
+function TradeQueryClass:OptimiseRunes(items, state, getOutput, onEvaluate, newItemSlotName, getScore)
 	local _, baseOutput = self.itemsTab.build.calcsTab:GetMiscCalculator()
 	local kinds = { runeOptimiser.kinds.elementalResistance }
 	if state.optimiseDefenceRunes then
@@ -1062,7 +1068,10 @@ function TradeQueryClass:OptimiseRunes(items, state, getOutput, onEvaluate, newI
 	end
 	return runeOptimiser.Optimise(items, runeOptimiser.GetSockets(self.itemsTab, changeableItems, kinds), function(changedItems)
 		local output = getOutput(changedItems)
-		local weight = self.tradeQueryGenerator.WeightedRatioOutputs(baseOutput, self:ReduceOutput(output), state.statWeights)
+		if getScore then
+			return getScore(output)
+		end
+		local weight = self.tradeQueryGenerator.WeightedRatioOutputs(baseOutput, output, state.statWeights)
 		return weight, state.prioritiseResistCap and runeOptimiser.GetResistShortage(output) or 0
 	end, { onEvaluate = onEvaluate })
 end
@@ -1080,8 +1089,9 @@ end
 ---@param newItem Item
 ---@param state table See GetRuneState
 ---@param onEvaluate? fun() Called after each calculation
+---@param getScore? fun(output: Output): number, number? See OptimiseRunes
 ---@return RuneSwap
-function TradeQueryClass:OptimiseItemRunes(slotName, newItem, state, onEvaluate)
+function TradeQueryClass:OptimiseItemRunes(slotName, newItem, state, onEvaluate, getScore)
 	local items = self:GetItemsWithRunes()
 	items[slotName] = newItem
 
@@ -1094,7 +1104,7 @@ function TradeQueryClass:OptimiseItemRunes(slotName, newItem, state, onEvaluate)
 	local optimised = self:OptimiseRunes(items, state, function(changedItems)
 		local item, equippedItems = splitItems(changedItems)
 		return state.calcFunc({ repSlotName = slotName, repItem = item, repItems = equippedItems })
-	end, onEvaluate, slotName)
+	end, onEvaluate, slotName, getScore)
 
 	local item, equippedItems = splitItems(optimised.items)
 	return { state = state, slotName = slotName, item = item, equippedItems = equippedItems, changes = optimised.changes, weight = optimised.score }
@@ -1376,6 +1386,8 @@ function TradeQueryClass:UpdateDropdownList(row_idx)
 			end
 			local scorePercent = eval and self:GetResultScorePercent(eval[1])
 			local scoreDetail = scorePercent and s_format("%s%+.1f%%", scorePercent >= 0 and colorCodes.POSITIVE or colorCodes.NEGATIVE, scorePercent)
+			local goalDetail = self.upgradeFinder:GetResultDetail(result)
+			scoreDetail = goalDetail or scoreDetail
 			local lostResistCaps = eval and eval[1] and eval[1].lostResistCaps
 			if scoreDetail and lostResistCaps and lostResistCaps[1] then
 				scoreDetail = s_format("%s(%s) %s", colorCodes.WARNING, table.concat(lostResistCaps, ", "), scoreDetail)
@@ -1386,7 +1398,7 @@ function TradeQueryClass:UpdateDropdownList(row_idx)
 			t_insert(dropdownLabels, {
 				label = colorCodes[item.rarity] .. item.name .. price,
 				detail = scoreDetail,
-				strikethrough = scorePercent and scorePercent < 0,
+				strikethrough = not goalDetail and scorePercent and scorePercent < 0,
 			})
 		end
 	end
@@ -1397,6 +1409,7 @@ function TradeQueryClass:ResetResultRow(rowIdx)
 	self.itemIndexTbl[rowIdx] = nil
 	self.sortedResultTbl[rowIdx] = nil
 	self.resultTbl[rowIdx] = nil
+	self.keepResultOrder[rowIdx] = nil
 	self.totalPrice[rowIdx] = nil
 	self:UpdateDropdownList(rowIdx)
 	self.controls.fullPrice.label = "^7Total Price: " .. self:GetTotalPriceString()
@@ -1404,7 +1417,7 @@ end
 ---@param row_idx integer
 ---@param keepSelection? boolean Keeps the result picked by the user selected, instead of selecting the first one
 function TradeQueryClass:UpdateControlsWithItems(row_idx, keepSelection)
-	local sortMode = self.itemSortSelectionList[self.pbItemSortSelectionIndex]
+	local sortMode = self.keepResultOrder[row_idx] and self.sortModes.Weight or self.itemSortSelectionList[self.pbItemSortSelectionIndex]
 	local sortedItems, errMsg = self:SortFetchResults(row_idx, sortMode)
 	if errMsg == "MissingConversionRates" then
 		self:SetNotice(self.controls.pbNotice, "^4Currency rates unavailable. Falling back to Stat Value sort.")
@@ -1435,7 +1448,7 @@ function TradeQueryClass:UpdateControlsWithItems(row_idx, keepSelection)
 	end
 	local pb_index = sortedItems[selectedIndex].index
 	self.itemIndexTbl[row_idx] = pb_index
-	self.controls["priceButton".. row_idx].tooltipText = "Sorted by " .. self.itemSortSelectionList[self.pbItemSortSelectionIndex]
+	self.controls["priceButton".. row_idx].tooltipText = "Sorted by " .. (self.keepResultOrder[row_idx] and self.sortModes.Price or self.itemSortSelectionList[self.pbItemSortSelectionIndex])
 	self.totalPrice[row_idx] = {
 		currency = self.resultTbl[row_idx][pb_index].currency,
 		amount = self.resultTbl[row_idx][pb_index].amount,
@@ -1549,6 +1562,42 @@ function TradeQueryClass:FilterToSafeItems(itemEntries, slotName)
 	end
 	return itemsSafe
 end
+
+-- Changes the augments and anoints of results as chosen for the search
+---@param itemsSafe table[] See FilterToSafeItems
+---@param slotName string
+function TradeQueryClass:ApplyAugmentBehaviour(itemsSafe, slotName)
+	if self.tradeQueryGenerator.lastAugmentBehaviour == "Copy Current" or self.tradeQueryGenerator.lastAnointBehaviour == "Copy Current" then
+		for i, _ in ipairs(itemsSafe) do
+			local item = new("Item"):Item(itemsSafe[i].item_string)
+			-- avoid interacting with badly parsed stuff
+			if item.base and item.type then
+				self.itemsTab:CopyAnointsAndAugments(item, true, true, slotName)
+				itemsSafe[i].item_string = item:BuildRaw()
+			end
+		end
+	elseif self.tradeQueryGenerator.lastAugmentBehaviour == "Remove" then
+		for item_idx, _ in ipairs(itemsSafe) do
+			local item = new("Item"):Item(itemsSafe[item_idx].item_string)
+			-- sockets are kept as-is so the user can see e.g. exceptional or corrupted sockets
+			local validRunes = self.itemsTab:GetValidRunesForItem(item)
+			for rune_idx, _ in ipairs(item.runes or {}) do
+				if not self.itemsTab:IsSocketBoundRune(item, item.runes[rune_idx], validRunes) then
+					item.runes[rune_idx] = "None"
+				end
+			end
+			item:UpdateRunes()
+			itemsSafe[item_idx].item_string = item:BuildRaw()
+		end
+	elseif self.tradeQueryGenerator.lastAnointBehaviour == "Remove" then
+		for i, _ in ipairs(itemsSafe) do
+			local item = new("Item"):Item(itemsSafe[i].item_string)
+			item.enchantModLines = {}
+			itemsSafe[i].item_string = item:BuildRaw()
+		end
+	end
+end
+
 -- Lists the rune changes which the evaluation is based on
 function TradeQueryClass:AddRuneSwapTooltip(tooltip, evaluation)
 	local changes = evaluation.runeSwap.changes
@@ -1629,35 +1678,7 @@ Items found by a search can always get other runes.]], not self.lockedRuneSlots[
 					local selectedSlot = getSelectedSlot()
 					local itemsSafe = self:FilterToSafeItems(items, selectedSlot and selectedSlot.slotName)
 
-					if self.tradeQueryGenerator.lastAugmentBehaviour == "Copy Current" or self.tradeQueryGenerator.lastAnointBehaviour == "Copy Current" then
-						for i, _ in ipairs(itemsSafe) do
-							local item = new("Item"):Item(itemsSafe[i].item_string)
-							-- avoid interacting with badly parsed stuff
-							if item.base and item.type then
-								self.itemsTab:CopyAnointsAndAugments(item, true, true, context.slotTbl.slotName)
-								itemsSafe[i].item_string = item:BuildRaw()
-							end
-						end
-					elseif self.tradeQueryGenerator.lastAugmentBehaviour == "Remove" then
-						for item_idx, _ in ipairs(itemsSafe) do
-							local item = new("Item"):Item(itemsSafe[item_idx].item_string)
-							-- sockets are kept as-is so the user can see e.g. exceptional or corrupted sockets
-							local validRunes = self.itemsTab:GetValidRunesForItem(item)
-							for rune_idx, _ in ipairs(item.runes or {}) do
-								if not self.itemsTab:IsSocketBoundRune(item, item.runes[rune_idx], validRunes) then
-									item.runes[rune_idx] = "None"
-								end
-							end
-							item:UpdateRunes()
-							itemsSafe[item_idx].item_string = item:BuildRaw()
-						end
-					elseif self.tradeQueryGenerator.lastAnointBehaviour == "Remove" then
-						for i, _ in ipairs(itemsSafe) do
-							local item = new("Item"):Item(itemsSafe[i].item_string)
-							item.enchantModLines = {}
-							itemsSafe[i].item_string = item:BuildRaw()
-						end
-					end
+					self:ApplyAugmentBehaviour(itemsSafe, context.slotTbl.slotName)
 
 					self.resultTbl[context.row_idx] = itemsSafe
 					self:UpdateControlsWithItems(context.row_idx)
@@ -1696,7 +1717,22 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 		itemSlotHelper.DrawViewer(self.itemsTab, nodeId, viewerX, viewerY, boxSize, boxSize)
 	end
 	local pbURL
-	controls["uri" .. row_idx] = new("EditControl"):EditControl({ "TOPLEFT", controls["bestButton" .. row_idx], "TOPRIGHT" }, { 8, 0, 514, row_height }, nil, nil, "^%C\t\n", nil, function(buf)
+	controls["upgradeButton" .. row_idx] = new("ButtonControl"):ButtonControl({ "TOPLEFT", controls["bestButton" .. row_idx], "TOPRIGHT" }, { 8, 0, 100, row_height }, function()
+		return self.upgradeFinder:IsActive(row_idx) and "Stop" or "Find upgrade"
+	end, function()
+		if self.upgradeFinder:IsActive(row_idx) then
+			self.upgradeFinder:Cancel()
+		elseif main.api.authToken == nil then
+			self:SetNotice(controls.pbNotice, colorCodes.WARNING .. "Please log in to search for upgrades")
+		else
+			self.upgradeFinder:OpenPopup(row_idx, activeSlot)
+		end
+	end)
+	controls["upgradeButton" .. row_idx].enabled = function()
+		return activeSlot ~= nil and not slotTbl.unique and (not self.upgradeFinder:IsActive() or self.upgradeFinder:IsActive(row_idx))
+	end
+	controls["upgradeButton" .. row_idx].tooltipText = "Find the cheapest item which improves a stat by a given amount."
+	controls["uri" .. row_idx] = new("EditControl"):EditControl({ "TOPLEFT", controls["upgradeButton" .. row_idx], "TOPRIGHT" }, { 8, 0, 406, row_height }, nil, nil, "^%C\t\n", nil, function(buf)
 		local subpath = buf:match(self.hostName .. "trade2/search/(.+)$") or ""
 		local paths = {}
 		for path in subpath:gmatch("[^/]+") do
