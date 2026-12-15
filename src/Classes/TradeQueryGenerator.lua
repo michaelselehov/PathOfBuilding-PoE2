@@ -664,8 +664,54 @@ site stats.]]
 	utils.saveTableToFile(queryModFilePath, self.modData, qmDescription)
 end
 
+-- Whether runes may have to be chosen differently because of the mod
+local function isElementalResistanceMod(modLine)
+	return modLine:match("to .*Resistances?$") ~= nil and
+		(modLine:match("Fire") or modLine:match("Cold") or modLine:match("Lightning") or modLine:match("Elemental")) ~= nil
+end
+
+-- Returns the stat value of equipping the test item with its current mods
+---@param modLine string The mod being tested
+---@param onEvaluate fun() Called after each calculation when trying different runes
+---@return number
+function TradeQueryGeneratorClass:GetTestItemValue(modLine, onEvaluate)
+	local context = self.calcContext
+	if context.runeState and isElementalResistanceMod(modLine) then
+		-- the same mod can be tested as e.g. an explicit and an implicit
+		if not context.resistanceValues[modLine] then
+			context.resistanceValues[modLine] = self.queryTab:OptimiseItemRunes(context.slot.slotName, context.testItem, context.runeState, onEvaluate).weight
+		end
+		return context.resistanceValues[modLine]
+	end
+	local output = context.calcFunc({ repSlotName = context.slot.slotName, repItem = context.testItem, repItems = context.equippedItems })
+	return TradeQueryGeneratorClass.WeightedRatioOutputs(context.baseOutput, output, context.options.statWeights)
+end
+
+-- Switches the blank test item and the equipped items to the best runes, so that mods are only valued for what
+-- they add on top of that. Resistance mods are then valued by what they allow with other runes.
+function TradeQueryGeneratorClass:PrepareRunes()
+	local context = self.calcContext
+	local start = GetTime()
+	local runeSwap = self.queryTab:OptimiseItemRunes(context.slot.slotName, context.testItem, context.runeState, function()
+		if GetTime() - start > 50 then
+			coroutine.yield()
+			start = GetTime()
+		end
+	end)
+	context.testItem = runeSwap.item
+	context.equippedItems = runeSwap.equippedItems
+	context.baseStatValue = runeSwap.weight * 1000
+	context.resistanceValues = { }
+end
+
 function TradeQueryGeneratorClass:GenerateModWeights(modsToTest)
 	local start = GetTime()
+	local function yieldIfNeeded()
+		if GetTime() - start > 50 then
+			coroutine.yield()
+			start = GetTime()
+		end
+	end
 	for _, entry in pairs(modsToTest) do
 		if entry[self.calcContext.itemCategory] ~= nil then
 			if self.alreadyWeightedMods[entry.tradeMod.id] ~= nil then -- Don't calculate the same thing twice (can happen with corrupted vs implicit)
@@ -713,8 +759,7 @@ function TradeQueryGeneratorClass:GenerateModWeights(modsToTest)
 				logToFile("Failed to test %s mod: %s", self.calcContext.itemCategory, modLine)
 			end
 
-			local output = self.calcContext.calcFunc({ repSlotName = self.calcContext.slot.slotName, repItem = self.calcContext.testItem })
-			local meanStatDiff = TradeQueryGeneratorClass.WeightedRatioOutputs(self.calcContext.baseOutput, output, self.calcContext.options.statWeights) * 1000 - (self.calcContext.baseStatValue or 0)
+			local meanStatDiff = self:GetTestItemValue(modLine, yieldIfNeeded) * 1000 - (self.calcContext.baseStatValue or 0)
 			if meanStatDiff > 0.01 then
 				t_insert(self.modWeights, { tradeModId = entry.tradeMod.id, weight = meanStatDiff / tradeModValue, meanStatDiff = meanStatDiff })
 			end
@@ -870,6 +915,12 @@ Implicits: 0]]
 	end
 	local testItem = new("Item"):Item(itemRawStr)
 
+	-- Resistances can be worth more if runes are moved around, see PrepareRunes
+	local runeState = slot and not options.special and self.queryTab:ShouldOptimiseRunes(slot.slotName) and self.queryTab:GetRuneState() or nil
+	if runeState and self.lastAugmentBehaviour == "Copy Current" and existingItem and existingItem.itemSocketCount > 0 then
+		self.itemsTab:CopyAnointsAndAugments(testItem, true, true, slot.slotName)
+	end
+
 	-- Calculate base output with a blank item
 	local calcFunc, baseOutput = self.itemsTab.build.calcsTab:GetMiscCalculator()
 	local baseItemOutput = slot and calcFunc({ repSlotName = slot.slotName, repItem = testItem }) or baseOutput
@@ -890,6 +941,8 @@ Implicits: 0]]
 		calcFunc = calcFunc,
 		options = options,
 		slot = slot,
+		runeState = runeState,
+		unoptimisedTestItem = testItem,
 		requiredMods = options.requiredMods,
 		blockedMods = options.blockedMods
 	}
@@ -904,6 +957,9 @@ Implicits: 0]]
 end
 
 function TradeQueryGeneratorClass:ExecuteQuery()
+	if self.calcContext.runeState then
+		self:PrepareRunes()
+	end
 	if self.calcContext.special.calcNodesInsteadOfMods then
 		self:GeneratePassiveNodeWeights(self.modData.AllocatesXEnchant)
 		return
@@ -953,6 +1009,8 @@ end
 function TradeQueryGeneratorClass:FinishQuery()
 	-- Calc original item Stats without anoint or enchant, and use that diff as a basis for default min sum.
 	local originalItem = self.calcContext.slot and self.itemsTab.items[self.calcContext.slot.selItemId]
+	-- the original item is compared with the runes which are equipped right now
+	self.calcContext.testItem = self.calcContext.unoptimisedTestItem or self.calcContext.testItem
 	self.calcContext.testItem.explicitModLines = { }
 	if originalItem then
 		for _, modLine in ipairs(originalItem.explicitModLines) do
