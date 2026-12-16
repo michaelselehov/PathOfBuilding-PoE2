@@ -134,7 +134,7 @@
 	<File name="Classes/FolderListControl.lua" part="program" sha1="3ecda11e69a764123c8a7cd3800f5ec28f2e56eb" />
 	<File name="Classes/GemSelectControl.lua" part="program" sha1="7b28ac067ebc58e3aa624d6cd8589a54a5153080" />
 	<File name="Classes/GemTooltip.lua" part="program" sha1="248cccc6410f8a14cd67a0094951144380c42ba0" />
-	<File name="Classes/ImportTab.lua" part="program" sha1="73832e71d237d5fa5df426abfc3af4034c6962a9" />
+	<File name="Classes/ImportTab.lua" part="program" sha1="78c14e0f9a21c7d829cb1e9aff69eed739776f1f" />
 	<File name="Classes/Item.lua" part="program" sha1="f1bec5e14f43cde9fc7eabd1b05e9e4bf367111a" />
 	<File name="Classes/ItemDBControl.lua" part="program" sha1="0fa96f2ec8f8c3c87e698fa6518484a6144bab9b" />
 	<File name="Classes/ItemListControl.lua" part="program" sha1="f2b0b460e44f4db660e3e32889fddea7862e69d7" />
@@ -248,7 +248,7 @@
 	<File name="Data/ModVeiled.lua" part="program" sha1="f13d29d39793a92406dcf7882aae0a0a40b80db2" />
 	<File name="Data/Pantheons.lua" part="program" sha1="7f329b513b11f51274a6c40a24d28958f71a2229" />
 	<File name="Data/QueryMods.lua" part="program" sha1="bedddad329d6f0a733bd986d86b15ae9e68861a9" />
-	<File name="Data/QuestRewards.lua" part="program" sha1="cbf17400da177d6a7d2c0cc63a796a256b4e0308" />
+	<File name="Data/QuestRewards.lua" part="program" sha1="9fd70b8b953bb5bbca31647d8579215cbf975475" />
 	<File name="Data/Rares.lua" part="program" sha1="8d91d3691894f9d7791b237a8586d39f66533692" />
 	<File name="Data/RenamedBases_1_0.lua" part="program" sha1="3da9d9134881f3efef88b8c63fd3ff3ef5e4f2f4" />
 	<File name="Data/Skills/act_dex.lua" part="program" sha1="19bb06606f5a1348e7a8560cc379a8f67dbe57b2" />
