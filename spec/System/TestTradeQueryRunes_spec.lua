@@ -291,7 +291,7 @@ describe("TradeQuery rune optimisation", function()
 		_G.GetTime = originalGetTime
 
 		assert.are.equals(1, jobsAfterFirstFrame)
-		assert.are.equals("^7Optimising runes: 0/2", progress)
+		assert.are.equals("^7Runes: 0/2", progress)
 		assert.are.equals("", tradeQuery:GetRuneProgressText())
 		assert.are.same({ 2, 1 }, getResultOrder(row_idx))
 	end)
@@ -478,7 +478,7 @@ describe("TradeQuery rune optimisation", function()
 		local controls = tradeQuery.controls
 		local _, y = controls.tradeTypeSelection:GetPos()
 		local previousX = -math.huge
-		for _, name in ipairs({ "runeProgress", "optimiseRunes", "optimiseDefenceRunes", "prioritiseResistCap" }) do
+		for _, name in ipairs({ "runeProgress", "optimiseRunes", "optimiseDefenceRunes", "meetAttributes", "prioritiseResistCap" }) do
 			local x, controlY = controls[name]:GetPos()
 			assert.is_true(math.abs(controlY - y) <= 4, name)
 			assert.is_true(x > previousX, name)

@@ -9,6 +9,7 @@ local dkjson = require "dkjson"
 local itemSlotHelper = LoadModule("Modules/ItemSlotHelper")
 local tradeHelpers = require("Classes.TradeHelpers")
 local runeOptimiser = LoadModule("Modules/RuneOptimiser")
+local attributeOptimiser = LoadModule("Modules/AttributeOptimiser")
 
 local get_time = os.time
 local t_insert = table.insert
@@ -54,6 +55,7 @@ function TradeQueryClass:TradeQuery(itemsTab)
 	self.optimiseRunes = false
 	self.optimiseDefenceRunes = false
 	self.prioritiseResistCap = false
+	self.meetAttributes = false
 	-- rows waiting for their runes to be optimised, the first one is being worked on
 	self.runeJobs = { }
 
@@ -490,12 +492,21 @@ raising the lowest one first, and only then look at the search weights.
 If disabled, resistances may drop below their maximum when the search weights make up for it.
 
 This only affects how runes are chosen. Items are still sorted by the search weights.]], self.prioritiseResistCap)
-	self.controls.optimiseDefenceRunes = new("CheckBoxControl"):CheckBoxControl({ "TOPRIGHT", self.controls.prioritiseResistCap, "TOPLEFT" }, { -140, 0, 18 }, "Use Iron Runes:", function(state)
+	self.controls.meetAttributes = new("CheckBoxControl"):CheckBoxControl({ "TOPRIGHT", self.controls.prioritiseResistCap, "TOPLEFT" }, { -131, 0, 18 }, "Meet attributes:", function(state)
+		self.meetAttributes = state
+		refreshResults()
+	end, [[Make sure that you have enough attributes for all of your items and gems, which is more important than anything else.
+As few attribute passives as possible are switched first, only using attributes you have to spare. If that is not enough,
+attribute runes and elemental resistance runes of the same tier may also replace each other.
+The changes are listed in the tooltip of each result. Items which you still couldn't use are sorted last.
+
+Only the active weapon set is considered.]], self.meetAttributes)
+	self.controls.optimiseDefenceRunes = new("CheckBoxControl"):CheckBoxControl({ "TOPRIGHT", self.controls.meetAttributes, "TOPLEFT" }, { -116, 0, 18 }, "Use Iron Runes:", function(state)
 		self.optimiseDefenceRunes = state
 		refreshResults()
 	end, [[Also allow replacing resistance runes in armour with Iron Runes of the same tier, and Iron Runes with resistance runes.
 This takes noticeably longer.]], self.optimiseDefenceRunes)
-	self.controls.optimiseRunes = new("CheckBoxControl"):CheckBoxControl({ "TOPRIGHT", self.controls.optimiseDefenceRunes, "TOPLEFT" }, { -120, 0, 18 }, "Optimise runes:", function(state)
+	self.controls.optimiseRunes = new("CheckBoxControl"):CheckBoxControl({ "TOPRIGHT", self.controls.optimiseDefenceRunes, "TOPLEFT" }, { -118, 0, 18 }, "Optimise runes:", function(state)
 		self.optimiseRunes = state
 		refreshResults()
 	end, [[Evaluate each result with the best elemental resistance runes in it and in your other equipped items.
@@ -504,6 +515,7 @@ The changes are listed in the tooltip of each result.
 
 Your current runes are assumed to be optimal already, use "Optimise current runes" first if they aren't.]], self.optimiseRunes)
 	self.controls.prioritiseResistCap.enabled = function() return self.optimiseRunes end
+	self.controls.meetAttributes.enabled = function() return self.optimiseRunes end
 	self.controls.optimiseDefenceRunes.enabled = function() return self.optimiseRunes end
 	self.controls.runeColumnLabel = new("LabelControl"):LabelControl({ "TOP", self.controls.tradeTypeSelection, "TOPLEFT" }, { runeColumnX + 9, 6, 0, 14 }, "^7Runes")
 	self.controls.runeColumnLabel.shown = function() return self.optimiseRunes end
@@ -726,7 +738,7 @@ Your current runes are assumed to be optimal already, use "Optimise current rune
 		return not self.currentRunesJob
 	end
 	self.controls.optimiseCurrentRunes.tooltipText = [[Find the best resistance runes for the items you have equipped, using the search weights
-and the "Use Iron Runes", "Prioritise res. cap" and per item settings as they are ticked,
+and the "Use Iron Runes", "Meet attributes", "Prioritise res. cap" and per item settings as they are ticked,
 even while "Optimise runes" is disabled.
 The changes are shown before anything is applied.]]
 
@@ -987,9 +999,12 @@ function TradeQueryClass:HasChangeableRunes(slotName)
 	-- this is checked on every frame
 	local runes = table.concat(item.runes, ",")
 	local cached = self.changeableRunesCache[item]
-	if not cached or cached.runes ~= runes then
+	if not cached or cached.runes ~= runes or cached.meetAttributes ~= self.meetAttributes then
 		local kinds = { runeOptimiser.kinds.elementalResistance, runeOptimiser.kinds.localDefences }
-		cached = { runes = runes, changeable = #runeOptimiser.GetSockets(self.itemsTab, { [slotName] = item }, kinds) > 0 }
+		if self.meetAttributes then
+			t_insert(kinds, runeOptimiser.kinds.attributes)
+		end
+		cached = { runes = runes, meetAttributes = self.meetAttributes, changeable = #runeOptimiser.GetSockets(self.itemsTab, { [slotName] = item }, kinds) > 0 }
 		self.changeableRunesCache[item] = cached
 	end
 	return cached.changeable
@@ -1014,6 +1029,7 @@ function TradeQueryClass:GetRuneState()
 		statWeights = self.statSortSelectionList,
 		optimiseDefenceRunes = self.optimiseDefenceRunes,
 		prioritiseResistCap = self.prioritiseResistCap,
+		meetAttributes = self.meetAttributes,
 		lockedRuneSlots = self:GetLockedRuneSlotsString(),
 	}
 end
@@ -1032,11 +1048,17 @@ function TradeQueryClass:GetRuneSwap(result)
 	return self.optimiseRunes and result.runeSwap and self:IsRuneStateCurrent(result.runeSwap.state) and result.runeSwap or nil
 end
 
+-- Returns the weapon set which the calculations are based on
+---@return integer
+function TradeQueryClass:GetCalculatedWeaponSet()
+	local mainEnv = self.itemsTab.build.calcsTab.mainEnv
+	return mainEnv and mainEnv.weaponSet or self.itemsTab.activeItemSet.weaponSet
+end
+
 -- Returns the equipped items which are part of the calculations, keyed by slot name
 ---@return table<string, Item>
 function TradeQueryClass:GetItemsWithRunes()
-	local mainEnv = self.itemsTab.build.calcsTab.mainEnv
-	local weaponSet = mainEnv and mainEnv.weaponSet or self.itemsTab.activeItemSet.weaponSet
+	local weaponSet = self:GetCalculatedWeaponSet()
 	local items = { }
 	for _, slot in pairs(self.itemsTab.orderedSlots) do
 		local item = self.itemsTab.items[slot.selItemId]
@@ -1049,11 +1071,11 @@ end
 
 ---@param items table<string, Item> Items keyed by slot name
 ---@param state table See GetRuneState
----@param getOutput fun(changedItems: table<string, Item>): Output
+---@param getOutput fun(changedItems: table<string, Item>, plan: AttributePlan?): Output The plan has the passives to switch, if any
 ---@param onEvaluate? fun() Called after each calculation
 ---@param newItemSlotName? string The slot of an item which isn't equipped yet, so its runes can always be chosen
 ---@param getScore? fun(output: Output): number, number? Replaces the search weights, see RuneOptimiser
----@return RuneOptimiserResult
+---@return RuneOptimiserResult result The detail is the AttributePlan if attributes have to be met
 function TradeQueryClass:OptimiseRunes(items, state, getOutput, onEvaluate, newItemSlotName, getScore)
 	local _, baseOutput = self.itemsTab.build.calcsTab:GetMiscCalculator()
 	local kinds = { runeOptimiser.kinds.elementalResistance }
@@ -1066,14 +1088,42 @@ function TradeQueryClass:OptimiseRunes(items, state, getOutput, onEvaluate, newI
 			changeableItems[slotName] = item
 		end
 	end
-	return runeOptimiser.Optimise(items, runeOptimiser.GetSockets(self.itemsTab, changeableItems, kinds), function(changedItems)
-		local output = getOutput(changedItems)
-		if getScore then
-			return getScore(output)
-		end
+	getScore = getScore or function(output)
 		local weight = self.tradeQueryGenerator.WeightedRatioOutputs(baseOutput, output, state.statWeights)
 		return weight, state.prioritiseResistCap and runeOptimiser.GetResistShortage(output) or 0
-	end, { onEvaluate = onEvaluate })
+	end
+	local sockets = runeOptimiser.GetSockets(self.itemsTab, changeableItems, kinds)
+	if not state.meetAttributes then
+		return runeOptimiser.Optimise(items, sockets, function(changedItems)
+			return getScore(getOutput(changedItems))
+		end, { onEvaluate = onEvaluate })
+	end
+
+	local planner = attributeOptimiser.CreatePlanner(self.itemsTab.build, self:GetCalculatedWeaponSet())
+	local function optimise(usedSockets, keepResistances)
+		return runeOptimiser.Optimise(items, usedSockets, function(changedItems)
+			local plan, output = planner.Plan(function(plan)
+				return getOutput(changedItems, plan)
+			end)
+			local score, penalty = getScore(output)
+			return score, { plan.shortage, penalty or 0, keepResistances and runeOptimiser.GetResistShortage(output) or 0 }, plan
+		end, { onEvaluate = onEvaluate, getExtraChanges = function(plan) return plan.count end })
+	end
+	local optimised = optimise(sockets)
+	-- Attribute runes are only involved when switching passives isn't enough, or when they could make up for something else
+	t_insert(kinds, runeOptimiser.kinds.attributes)
+	local allSockets = runeOptimiser.GetSockets(self.itemsTab, changeableItems, kinds)
+	if allSockets[1] and (optimised.penalty[1] > 0 or optimised.penalty[2] > 0 and #allSockets > #sockets) then
+		-- only give up resistances as far as necessary, even if the search weights don't need them
+		local withAttributes = optimise(allSockets, true)
+		-- a requirement which is only almost met isn't worth giving up anything
+		local meetsMore = withAttributes.penalty[1] == 0 and optimised.penalty[1] > 0
+		local isBetter = withAttributes.penalty[1] == optimised.penalty[1] and runeOptimiser.ComparePenalties(withAttributes.penalty[2], optimised.penalty[2]) < 0
+		if meetsMore or isBetter then
+			optimised = withAttributes
+		end
+	end
+	return optimised
 end
 
 ---@class RuneSwap
@@ -1083,6 +1133,32 @@ end
 ---@field equippedItems table<string, Item> Equipped items whose runes changed, keyed by slot name
 ---@field changes RuneChange[]
 ---@field weight number
+---@field attributePlan? AttributePlan The attribute passives to switch, if attributes have to be met
+
+-- Returns what has to be passed to the calculations to include all changes
+---@param runeSwap RuneSwap
+---@return CalcOverride
+function TradeQueryClass:GetRuneSwapOverride(runeSwap)
+	local plan = runeSwap.attributePlan
+	return {
+		repSlotName = runeSwap.slotName,
+		repItem = runeSwap.item,
+		repItems = runeSwap.equippedItems,
+		addNodes = plan and plan.addNodes,
+		removeNodes = plan and plan.removeNodes,
+	}
+end
+
+-- Returns one line for each change of runes or passives
+---@param runeSwap { changes: RuneChange[], attributePlan: AttributePlan? }
+---@return string[]
+function TradeQueryClass:GetRuneSwapTexts(runeSwap)
+	local texts = attributeOptimiser.GetSwitchTexts(runeSwap.attributePlan)
+	for _, change in ipairs(runeSwap.changes) do
+		t_insert(texts, s_format("%s #%d: %s -> %s", change.slotName, change.index, change.from, change.to))
+	end
+	return texts
+end
 
 -- Finds the best runes for a new item and the equipped items
 ---@param slotName string
@@ -1101,13 +1177,13 @@ function TradeQueryClass:OptimiseItemRunes(slotName, newItem, state, onEvaluate,
 		equippedItems[slotName] = nil
 		return changedItems[slotName] or newItem, equippedItems
 	end
-	local optimised = self:OptimiseRunes(items, state, function(changedItems)
+	local optimised = self:OptimiseRunes(items, state, function(changedItems, plan)
 		local item, equippedItems = splitItems(changedItems)
-		return state.calcFunc({ repSlotName = slotName, repItem = item, repItems = equippedItems })
+		return state.calcFunc(self:GetRuneSwapOverride({ slotName = slotName, item = item, equippedItems = equippedItems, attributePlan = plan }))
 	end, onEvaluate, slotName, getScore)
 
 	local item, equippedItems = splitItems(optimised.items)
-	return { state = state, slotName = slotName, item = item, equippedItems = equippedItems, changes = optimised.changes, weight = optimised.score }
+	return { state = state, slotName = slotName, item = item, equippedItems = equippedItems, changes = optimised.changes, weight = optimised.score, attributePlan = optimised.detail }
 end
 
 -- Whether the results of a row are still shown without their rune changes
@@ -1147,13 +1223,19 @@ end
 
 -- Replaces equipped items with copies which have other runes
 ---@param items table<string, Item> See RuneOptimiserResult
-function TradeQueryClass:ApplyRuneChanges(items)
+---@param plan? AttributePlan Attribute passives to switch
+function TradeQueryClass:ApplyRuneChanges(items, plan)
 	for _, item in pairs(items) do
 		-- the original is left untouched, as undo states refer to its contents
 		self.itemsTab:AddItem(item, true)
 	end
-	self.itemsTab:PopulateSlots()
-	self.itemsTab:AddUndoState()
+	if next(items) then
+		self.itemsTab:PopulateSlots()
+		self.itemsTab:AddUndoState()
+	end
+	if plan then
+		attributeOptimiser.Apply(self.itemsTab.build, plan)
+	end
 	self.itemsTab.build.buildFlag = true
 	-- the results are compared with the new runes as soon as the build has been recalculated
 	self.outdatedCalcFunc = self.itemsTab.build.calcsTab:GetMiscCalculator()
@@ -1170,16 +1252,22 @@ function TradeQueryClass:OpenCurrentRunesPopup(state, optimised)
 		end
 	end
 	local lockedText = lockedSlots[1] and "^7Left unchanged as configured: " .. table.concat(lockedSlots, ", ")
-	if not optimised.changes[1] then
+	local _, baseOutput = self.itemsTab.build.calcsTab:GetMiscCalculator()
+	local plan = optimised.detail
+	local changeTexts = self:GetRuneSwapTexts({ changes = optimised.changes, attributePlan = plan })
+	if not changeTexts[1] then
 		local message = "Your current runes are already the best ones for these search weights."
+		local missing = state.meetAttributes and attributeOptimiser.GetMissing(baseOutput) or { }
+		if missing[1] then
+			message = message .. "\n" .. colorCodes.NEGATIVE .. "Missing attributes: " .. table.concat(missing, ", ")
+		end
 		main:OpenMessagePopup("Optimise current runes", lockedText and message .. "\n" .. lockedText or message)
 		return
 	end
-	local _, baseOutput = self.itemsTab.build.calcsTab:GetMiscCalculator()
-	local output = state.calcFunc({ repItems = optimised.items })
-	local lines = { "^7Rune changes:" }
-	for _, change in ipairs(optimised.changes) do
-		t_insert(lines, s_format("^7%s #%d: %s -> %s", change.slotName, change.index, change.from, change.to))
+	local output = state.calcFunc({ repItems = optimised.items, addNodes = plan and plan.addNodes, removeNodes = plan and plan.removeNodes })
+	local lines = { "^7Changes:" }
+	for _, text in ipairs(changeTexts) do
+		t_insert(lines, "^7" .. text)
 	end
 	t_insert(lines, lockedText)
 	t_insert(lines, "")
@@ -1200,8 +1288,14 @@ function TradeQueryClass:OpenCurrentRunesPopup(state, optimised)
 		local missing = output["Missing" .. element .. "Resist"] or 0
 		t_insert(lines, s_format("^7%s Resistance: %d%% -> %s%d%%^7 (maximum %d%%)", element, resist, missing > 0 and colorCodes.WARNING or "^7", newResist, newResist + missing))
 	end
+	if state.meetAttributes then
+		for _, attribute in ipairs({ "Str", "Dex", "Int" }) do
+			local required = output["Req" .. attribute] or 0
+			t_insert(lines, s_format("^7%s: %d -> %s%d^7 (%d required)", attribute, baseOutput[attribute], output[attribute] < required and colorCodes.NEGATIVE or "^7", output[attribute], required))
+		end
+	end
 	main:OpenConfirmPopup("Optimise current runes", table.concat(lines, "\n"), "Apply", function()
-		self:ApplyRuneChanges(optimised.items)
+		self:ApplyRuneChanges(optimised.items, plan)
 	end)
 end
 
@@ -1215,8 +1309,8 @@ function TradeQueryClass:ProcessCurrentRunesJob()
 	if not job.co or not self:IsRuneStateCurrent(job.state) then
 		job.state = self:GetRuneState()
 		job.co = coroutine.create(function()
-			return self:OptimiseRunes(self:GetItemsWithRunes(), job.state, function(changedItems)
-				return job.state.calcFunc({ repItems = changedItems })
+			return self:OptimiseRunes(self:GetItemsWithRunes(), job.state, function(changedItems, plan)
+				return job.state.calcFunc({ repItems = changedItems, addNodes = plan and plan.addNodes, removeNodes = plan and plan.removeNodes })
 			end, function()
 				if GetTime() - job.resumeTime > 50 then
 					coroutine.yield()
@@ -1299,7 +1393,7 @@ function TradeQueryClass:GetRuneProgressText()
 	if not job or not job.results then
 		return ""
 	end
-	return s_format("^7Optimising runes: %d/%d", job.done, #job.results)
+	return s_format("^7Runes: %d/%d", job.done, #job.results)
 end
 
 -- Returns e.g. "Cold 74/75" for each elemental resistance which drops below its maximum
@@ -1355,12 +1449,13 @@ function TradeQueryClass:GetResultEvaluation(row_idx, result_index, calcFunc, ba
 		local slotName = getRowItemSlotName(slotTbl)
 		local item = runeSwap and runeSwap.item or new("Item"):Item(result.item_string)
 
-		local fullNewOutput = calcFunc({ repSlotName = slotName, repItem = item, repItems = runeSwap and runeSwap.equippedItems })
+		local fullNewOutput = calcFunc(runeSwap and self:GetRuneSwapOverride(runeSwap) or { repSlotName = slotName, repItem = item })
 		local output = self:ReduceOutput(fullNewOutput)
 		local weight = self.tradeQueryGenerator.WeightedRatioOutputs(baseOutput, output, self.statSortSelectionList)
 		local statDetails = self:ComputeStatDetails(baseOutput, fullNewOutput)
 		local lostResistCaps = runeSwap and getLostResistCaps(baseOutput, fullNewOutput)
-		result.evaluation = {{ output = output, weight = weight, statDetails = statDetails, lostResistCaps = lostResistCaps }, runeSwap = runeSwap }
+		local missingAttributes = runeSwap and runeSwap.state.meetAttributes and attributeOptimiser.GetMissing(fullNewOutput) or nil
+		result.evaluation = {{ output = output, weight = weight, statDetails = statDetails, lostResistCaps = lostResistCaps, missingAttributes = missingAttributes }, runeSwap = runeSwap }
 	end
 	return result.evaluation
 end
@@ -1391,6 +1486,10 @@ function TradeQueryClass:UpdateDropdownList(row_idx)
 			local lostResistCaps = eval and eval[1] and eval[1].lostResistCaps
 			if scoreDetail and lostResistCaps and lostResistCaps[1] then
 				scoreDetail = s_format("%s(%s) %s", colorCodes.WARNING, table.concat(lostResistCaps, ", "), scoreDetail)
+			end
+			local missingAttributes = eval and eval[1] and eval[1].missingAttributes
+			if scoreDetail and missingAttributes and missingAttributes[1] then
+				scoreDetail = s_format("%s(%s) %s", colorCodes.NEGATIVE, table.concat(missingAttributes, ", "), scoreDetail)
 			end
 			if scoreDetail and runeJobPending then
 				scoreDetail = colorCodes.WARNING .. "(calculating runes) " .. scoreDetail
@@ -1485,6 +1584,22 @@ function TradeQueryClass:SortFetchResults(row_idx, mode)
 		end
 		return sum
 	end
+	-- Puts items last which can't be used because of missing attributes
+	local function sortResults(results, isBetter)
+		local unusable = { }
+		for _, entry in ipairs(results) do
+			local missing = self.optimiseRunes and self.meetAttributes and self:GetResultEvaluation(row_idx, entry.index)[1].missingAttributes
+			unusable[entry] = missing and missing[1] ~= nil or false
+		end
+		table.sort(results, function(a, b)
+			if unusable[a] ~= unusable[b] then
+				return unusable[b]
+			end
+			return isBetter(a.outputAttr, b.outputAttr)
+		end)
+	end
+	local function isHigher(a, b) return a > b end
+	local function isLower(a, b) return a < b end
 	--- @return table<integer, number>?
 	local function getPriceTable()
 		--- @type table<integer, number>
@@ -1510,7 +1625,7 @@ function TradeQueryClass:SortFetchResults(row_idx, mode)
 		for result_index = 1, #self.resultTbl[row_idx] do
 			t_insert(newTbl, { outputAttr = getResultWeight(result_index), index = result_index })
 		end
-		table.sort(newTbl, function(a,b) return a.outputAttr > b.outputAttr end)
+		sortResults(newTbl, isHigher)
 	elseif mode == self.sortModes.StatValuePrice then
 		local priceTable = getPriceTable()
 		if priceTable == nil then
@@ -1532,7 +1647,7 @@ function TradeQueryClass:SortFetchResults(row_idx, mode)
 				{ outputAttr = getResultWeight(result_index) - k * math.log(priceTable[result_index], 10), index =
 				result_index })
 		end
-		table.sort(newTbl, function(a,b) return a.outputAttr > b.outputAttr end)
+		sortResults(newTbl, isHigher)
 	elseif mode == self.sortModes.Price then
 		local priceTable = getPriceTable()
 		if priceTable == nil then
@@ -1541,7 +1656,7 @@ function TradeQueryClass:SortFetchResults(row_idx, mode)
 		for result_index, price in pairs(priceTable) do
 			t_insert(newTbl, { outputAttr = price, index = result_index })
 		end
-		table.sort(newTbl, function(a,b) return a.outputAttr < b.outputAttr end)
+		sortResults(newTbl, isLower)
 	else
 		return nil, "InvalidSort"
 	end
@@ -1600,14 +1715,18 @@ end
 
 -- Lists the rune changes which the evaluation is based on
 function TradeQueryClass:AddRuneSwapTooltip(tooltip, evaluation)
-	local changes = evaluation.runeSwap.changes
-	if not changes[1] then
+	local texts = self:GetRuneSwapTexts(evaluation.runeSwap)
+	if not texts[1] then
 		tooltip:AddLine(16, "^7No rune changes needed")
 	else
-		tooltip:AddLine(16, "^7Evaluated with these rune changes:")
-		for _, change in ipairs(changes) do
-			tooltip:AddLine(16, s_format("^7  %s #%d: %s -> %s", change.slotName, change.index, change.from, change.to))
+		tooltip:AddLine(16, "^7Evaluated with these changes:")
+		for _, text in ipairs(texts) do
+			tooltip:AddLine(16, "^7  " .. text)
 		end
+	end
+	local missingAttributes = evaluation[1].missingAttributes
+	if missingAttributes and missingAttributes[1] then
+		tooltip:AddLine(16, colorCodes.NEGATIVE .. "Missing attributes: " .. table.concat(missingAttributes, ", "))
 	end
 	local lostResistCaps = evaluation[1].lostResistCaps
 	if lostResistCaps and lostResistCaps[1] then

@@ -920,6 +920,8 @@ Implicits: 0]]
 	if runeState then
 		-- these can differ from the weights of the trader
 		runeState.statWeights = options.statWeights
+		-- requirements depend on the whole item, so they are only checked for the items found
+		runeState.meetAttributes = false
 	end
 	if runeState and self.lastAugmentBehaviour == "Copy Current" and existingItem and existingItem.itemSocketCount > 0 then
 		self.itemsTab:CopyAnointsAndAugments(testItem, true, true, slot.slotName)

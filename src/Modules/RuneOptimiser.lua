@@ -35,8 +35,9 @@ local t_sort = table.sort
 ---@class RuneOptimiserResult
 ---@field score number
 ---@field baseScore number Score without any changes
----@field penalty number
----@field basePenalty number Penalty without any changes
+---@field penalty number|number[]
+---@field basePenalty number|number[] Penalty without any changes
+---@field detail any What the score function returned in addition for the best result
 ---@field changes RuneChange[]
 ---@field items table<string, Item> Only the items whose runes changed, keyed by slot name
 ---@field evaluations integer Number of times the score function was called
@@ -76,6 +77,15 @@ runeOptimiser.kinds = {
 	localDefences = {
 		matches = function(lines)
 			return allLinesMatch(lines, { "^%d+%% increased Armour, Evasion and Energy Shield$" })
+		end,
+	},
+	attributes = {
+		matches = function(lines)
+			return allLinesMatch(lines, {
+				"^%+%d+ to Strength$",
+				"^%+%d+ to Dexterity$",
+				"^%+%d+ to Intelligence$",
+			})
 		end,
 	},
 }
@@ -168,6 +178,24 @@ local function compare(a, b)
 		return 0
 	end
 	return a > b and 1 or -1
+end
+
+-- Returns 1 if the first penalty is higher, -1 if it is lower and 0 if both are the same.
+-- The first difference decides if there are several penalties.
+---@param a number|number[]
+---@param b number|number[]
+---@return integer
+function runeOptimiser.ComparePenalties(a, b)
+	if type(a) == "number" then
+		return compare(a, b)
+	end
+	for index, penalty in ipairs(a) do
+		local comparison = compare(penalty, b[index])
+		if comparison ~= 0 then
+			return comparison
+		end
+	end
+	return 0
 end
 
 ---@param item Item
@@ -266,8 +294,8 @@ end
 -- the one needing the fewest changes is returned.
 ---@param items table<string, Item> Items keyed by slot name
 ---@param sockets RuneSocket[] The sockets which may be changed, see GetSockets
----@param scoreFunc fun(changedItems: table<string, Item>): number, number? Receives only the items which differ from the given ones. Returns the score and optionally a penalty, which is always more important than the score
----@param options? { maxEvaluations: integer?, onEvaluate: fun()? } maxEvaluations limits how many assignments are tried before switching from trying everything to a local search. onEvaluate is called after each evaluation, e.g. to yield
+---@param scoreFunc fun(changedItems: table<string, Item>): number, (number|number[])?, any Receives only the items which differ from the given ones. Returns the score and optionally a penalty, which is always more important than the score. Penalties can also be a list, starting with the most important one. Anything returned after that is passed on with the result
+---@param options? { maxEvaluations: integer?, onEvaluate: fun()?, getExtraChanges: fun(detail: any): integer } maxEvaluations limits how many assignments are tried before switching from trying everything to a local search. onEvaluate is called after each evaluation, e.g. to yield. getExtraChanges returns how many changes other than runes a result needs
 ---@return RuneOptimiserResult
 function runeOptimiser.Optimise(items, sockets, scoreFunc, options)
 	options = options or { }
@@ -321,32 +349,34 @@ function runeOptimiser.Optimise(items, sockets, scoreFunc, options)
 	local evaluations = 0
 	local scores = { }
 	local penalties = { }
+	local details = { }
 	local function getScore(selection)
 		local key = getEffectKey(selection)
 		if not scores[key] then
-			local score, penalty = scoreFunc(getChangedItems(selection))
+			local score, penalty, detail = scoreFunc(getChangedItems(selection))
 			scores[key] = score
 			penalties[key] = penalty or 0
+			details[key] = detail
 			evaluations = evaluations + 1
 			if options.onEvaluate then
 				options.onEvaluate()
 			end
 		end
-		return scores[key], penalties[key]
+		return scores[key], penalties[key], options.getExtraChanges and options.getExtraChanges(details[key]) or 0
 	end
 
 	local best = { }
 	for slotIndex in ipairs(slots) do
 		best[slotIndex] = 1
 	end
-	local baseScore, basePenalty = getScore(best)
+	local baseScore, basePenalty, baseExtraChanges = getScore(best)
 	local bestScore = baseScore
 	local bestPenalty = basePenalty
-	local bestChanges = 0
+	local bestChanges = baseExtraChanges
 	local function considerSelection(selection)
-		local score, penalty = getScore(selection)
-		local changes = getChangeCount(selection)
-		local comparison = compare(bestPenalty, penalty)
+		local score, penalty, extraChanges = getScore(selection)
+		local changes = getChangeCount(selection) + extraChanges
+		local comparison = runeOptimiser.ComparePenalties(bestPenalty, penalty)
 		if comparison == 0 then
 			comparison = compare(score, bestScore)
 		end
@@ -453,6 +483,7 @@ function runeOptimiser.Optimise(items, sockets, scoreFunc, options)
 		baseScore = baseScore,
 		penalty = bestPenalty,
 		basePenalty = basePenalty,
+		detail = details[getEffectKey(best)],
 		changes = changes,
 		items = getChangedItems(best),
 		evaluations = evaluations,

@@ -4,6 +4,7 @@
 -- Looks for the cheapest item on the trade site which improves a stat by a given amount.
 --
 local dkjson = require "dkjson"
+local attributeOptimiser = LoadModule("Modules/AttributeOptimiser")
 local runeOptimiser = LoadModule("Modules/RuneOptimiser")
 local upgradeFinder = LoadModule("Modules/UpgradeFinder")
 
@@ -13,6 +14,8 @@ local s_format = string.format
 local t_insert = table.insert
 
 local LIMIT_COUNT = 3
+-- items which can't be used are never closer to the goal than others
+local UNUSABLE_SHORTFALL = 1e6
 
 ---@class UpgradeGoal
 ---@field target { stat: PowerStat, change: number } Minimum change in percent
@@ -233,24 +236,34 @@ function TradeUpgradeFinderClass:Evaluate(job, listing)
 	local optimise = tradeQuery:ShouldOptimiseRunes(job.slotName)
 	local score, shortfall, resistShortage = getScore(output)
 	local runeSwap = optimise and { state = state, slotName = job.slotName, item = item, equippedItems = { }, changes = { }, weight = score } or nil
-	if optimise and (shortfall > 0 or resistShortage > 0) then
+	local meetAttributes = optimise and state.meetAttributes
+	local attributeShortage = meetAttributes and attributeOptimiser.GetShortage(output) or 0
+	if optimise and (shortfall > 0 or resistShortage > 0 or attributeShortage > 0) then
 		runeSwap = tradeQuery:OptimiseItemRunes(job.slotName, item, state, yieldIfNeeded, function(newOutput)
 			local newScore, newShortfall, newResistShortage = getScore(newOutput)
 			-- reaching the goal is more important than the resistances
 			return newScore, newShortfall * 1e6 + newResistShortage
 		end)
-		output = job.calcFunc({ repSlotName = job.slotName, repItem = runeSwap.item, repItems = runeSwap.equippedItems })
+		output = job.calcFunc(tradeQuery:GetRuneSwapOverride(runeSwap))
 		score, shortfall = getScore(output)
+		attributeShortage = meetAttributes and attributeOptimiser.GetShortage(output) or 0
 	end
 	listing.runeSwap = runeSwap
 	local changes = { }
 	for _, entry in ipairs({ job.goal.target, unpack(job.goal.limits) }) do
 		t_insert(changes, { label = entry.stat.label, change = getChange(tradeQuery, job.baseOutput, output, entry.stat), required = entry.change })
 	end
-	listing.goal = { state = state, optimise = tradeQuery.optimiseRunes, changes = changes, passes = shortfall == 0 }
+	local passes = shortfall == 0 and attributeShortage == 0
+	listing.goal = {
+		state = state,
+		optimise = tradeQuery.optimiseRunes,
+		changes = changes,
+		passes = passes,
+		missingAttributes = meetAttributes and attributeOptimiser.GetMissing(output) or { },
+	}
 	return {
-		passes = shortfall == 0,
-		shortfall = shortfall,
+		passes = passes,
+		shortfall = shortfall + (attributeShortage > 0 and UNUSABLE_SHORTFALL + attributeShortage or 0),
 		value = score * 1000 - job.baseValue,
 		weight = tonumber((tostring(listing.weight):gsub(",", ""))),
 	}
@@ -316,11 +329,15 @@ function TradeUpgradeFinderClass:Finish(job, result)
 		for _, text in ipairs(self:GetChangeTexts(listing)) do
 			t_insert(lines, text)
 		end
-		if listing.runeSwap and listing.runeSwap.changes[1] then
+		if listing.goal.missingAttributes[1] then
+			t_insert(lines, colorCodes.NEGATIVE .. "Missing attributes: " .. table.concat(listing.goal.missingAttributes, ", "))
+		end
+		local changeTexts = listing.runeSwap and tradeQuery:GetRuneSwapTexts(listing.runeSwap) or { }
+		if changeTexts[1] then
 			t_insert(lines, "")
-			t_insert(lines, "^7With these rune changes:")
-			for _, change in ipairs(listing.runeSwap.changes) do
-				t_insert(lines, s_format("^7%s #%d: %s -> %s", change.slotName, change.index, change.from, change.to))
+			t_insert(lines, "^7With these changes:")
+			for _, text in ipairs(changeTexts) do
+				t_insert(lines, "^7" .. text)
 			end
 		end
 		t_insert(lines, "")
