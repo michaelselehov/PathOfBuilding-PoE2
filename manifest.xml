@@ -141,7 +141,7 @@
 	<File name="Classes/ItemSetListControl.lua" part="program" sha1="babafa3312d77609a652a8e1f4b589354abd98b6" />
 	<File name="Classes/ItemSetService.lua" part="program" sha1="321e5891e249fc5e8456ce6882bf83b03f96c383" />
 	<File name="Classes/ItemSlotControl.lua" part="program" sha1="7bd42db1d5d7fcc84dc7b99ff2b81bd9ab0d2843" />
-	<File name="Classes/ItemsTab.lua" part="program" sha1="78353f60f5942f0538c54990abaa4c7e8f163140" />
+	<File name="Classes/ItemsTab.lua" part="program" sha1="860e74527c6b112261de3c712d513d88ea532a9b" />
 	<File name="Classes/LabelControl.lua" part="program" sha1="bfc6b5b9e7b0f39102301a0512e010f6150203f2" />
 	<File name="Classes/ListControl.lua" part="program" sha1="9230c16785083f56b37623eaf7dccf9b56ab352a" />
 	<File name="Classes/MinionListControl.lua" part="program" sha1="c13eea6287991813bbf013693ee3ac70ff05cbb7" />
@@ -180,12 +180,12 @@
 	<File name="Classes/Tooltip.lua" part="program" sha1="dab40eb44398e20bcdd7f7b187e9647eeffce00c" />
 	<File name="Classes/TooltipHost.lua" part="program" sha1="0f5706e242368618e2c4d17de63e41653a1d0d5f" />
 	<File name="Classes/TradeHelpers.lua" part="program" sha1="f13c1b66d9b0c800e783d7b741a0bd92756b1b1e" />
-	<File name="Classes/TradeQuery.lua" part="program" sha1="14ed7613de44a831d2cec9ff07bf5e489287fba8" />
-	<File name="Classes/TradeQueryGenerator.lua" part="program" sha1="3bdf128e4a157733d82ea3ec66ca18e220a26b1b" />
+	<File name="Classes/TradeQuery.lua" part="program" sha1="04ec3dcefc58aee297df11789a5d1aa0112cd8ae" />
+	<File name="Classes/TradeQueryGenerator.lua" part="program" sha1="abffd49b4d99225c995582e51a5bd1145f429874" />
 	<File name="Classes/TradeQueryRateLimiter.lua" part="program" sha1="6fd082323d2c52cf6aaa45aa2f38ffd98b8ff4b1" />
 	<File name="Classes/TradeQueryRequests.lua" part="program" sha1="f038df4098371d4b10ee743c9fec3f195a0642a2" />
 	<File name="Classes/TradeStatWeightMultiplierListControl.lua" part="program" sha1="b83a9eb1dad0e363acb3ce0cd28bb5e43fe08ced" />
-	<File name="Classes/TradeUpgradeFinder.lua" part="program" sha1="3fe0b48abd4df55d376363d1451dca86fb4e5a09" />
+	<File name="Classes/TradeUpgradeFinder.lua" part="program" sha1="01a1f87b8895b43dcd14f492315d2a541d6990b3" />
 	<File name="Classes/TreeTab.lua" part="program" sha1="5c9e8a681ea3dba7febdbef61ae6a4f3d234d5f9" />
 	<File name="Classes/UndoHandler.lua" part="program" sha1="c7ac89ba36ba15b91e0924217c43271d34a96ac7" />
 	<File name="Data/Assets.lua" part="program" sha1="d9181fdc68c8d140dd8297404cd721015be39201" />
@@ -1345,6 +1345,7 @@
 	<File name="GameVersions.lua" part="program" sha1="6f118426c5bd99f76b79ea8a7ac46d4a5f786fcc" />
 	<File name="Launch.lua" part="program" sha1="c5b7af48e9b3fb4225130d83c14d487ed4269cab" />
 	<File name="LaunchServer.lua" part="program" sha1="bd098fdbdef8765435c35c3aceff2fcf12bd6051" />
+	<File name="Modules/AttributeOptimiser.lua" part="program" sha1="01e584e5db74342bcac66e54e5824dc2bdfbe0de" />
 	<File name="Modules/Build.lua" part="program" sha1="60dad1f58564027ea648f77415116fa327f6ef47" />
 	<File name="Modules/BuildDisplayStats.lua" part="program" sha1="62c2c4b23c6fc65b75dfb65e72c7c66d8f53cd31" />
 	<File name="Modules/BuildExportPoE2.lua" part="program" sha1="8c159ce5bc35b45910ad156995519c6f54e57ec2" />
@@ -1373,7 +1374,7 @@
 	<File name="Modules/Main.lua" part="program" sha1="dbe320296fe6820c1a7e429312795ab19051c8d1" />
 	<File name="Modules/ModParser.lua" part="program" sha1="bab1171b6ff9b0f72799d98fac1fe69ae0c7043a" />
 	<File name="Modules/ModTools.lua" part="program" sha1="bcce748f2062e311a0954b051dc5bfa29206b7a7" />
-	<File name="Modules/RuneOptimiser.lua" part="program" sha1="112adb9e3085881577933f559688e8aadf00f808" />
+	<File name="Modules/RuneOptimiser.lua" part="program" sha1="e024f331af71b713e1ae9af708b27b2091b046b1" />
 	<File name="Modules/StatDescriber.lua" part="program" sha1="7cf07b2c95f8c7cf2c6e4289e19ff254da8aa220" />
 	<File name="Modules/UpgradeFinder.lua" part="program" sha1="e00bff3f995c0e72ec96ab76dbd43872f098e4c3" />
 	<File name="Modules/Utils.lua" part="program" sha1="faa38c133d65764ca355bf9783b93898dda94c38" />
