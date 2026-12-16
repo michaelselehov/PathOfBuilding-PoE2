@@ -2005,7 +2005,7 @@ function ItemsTabClass:CopyAnointsAndAugments(newItem, copyAugments, overwrite, 
 			end
 			-- add sockets, if necessary and possible
 			if shouldChangeAugments and isAugmentable(newItem) and modifiableItem and #newItem.sockets < #currentItem.sockets then
-				local maxSockets = modifiableItem and math.min(#currentItem.sockets, newItem.base.socketLimit)
+				local maxSockets = modifiableItem and math.min(#currentItem.sockets, newItem.base.socketLimit or #newItem.sockets)
 				local neededSockets = math.max(0, maxSockets - #newItem.sockets)
 				for i = 1, neededSockets do
 					table.insert(newItem.runes, "None")
