@@ -4,6 +4,7 @@ return {
 		["Description"] = "Act 1",
 		["Area"] = "Clearfell",
 		["Info"] = "Beira",
+		["PassiveHash"] = 34570,
 		["Stat"] = "+10% to Cold Resistance",
 		["AreaLevel"] = 2,
 		["useConfig"] = true
@@ -23,6 +24,7 @@ return {
 		["Description"] = "Act 1",
 		["Area"] = "Freythorn",
 		["Info"] = "King In The Mists",
+		["PassiveHash"] = 46213,
 		["Stat"] = "+30 to Spirit",
 		["AreaLevel"] = 11,
 		["useConfig"] = true
@@ -42,6 +44,7 @@ return {
 		["Description"] = "Act 1",
 		["Area"] = "Ogham Manor",
 		["Info"] = "Candlemass",
+		["PassiveHash"] = 17386,
 		["Stat"] = "+20 to maximum Life",
 		["AreaLevel"] = 15,
 		["useConfig"] = true
@@ -61,6 +64,7 @@ return {
 		["Description"] = "Act 2",
 		["Area"] = "Valley of the Titans",
 		["Info"] = "Medallion",
+		["PassiveHash"] = 22820,
 		["Options"] = {
 			"30% increased Charm Charges Gained\n\t+1 Charm Slot",
 			"30% increased Charm Effect Duration\n\t+1 Charm Slot",
@@ -83,6 +87,7 @@ return {
 		["Description"] = "Act 2",
 		["Area"] = "Spires of Deshar",
 		["Info"] = "Sisters of Garukhan Shrine",
+		["PassiveHash"] = 49308,
 		["Stat"] = "+10% to Lightning Resistance",
 		["AreaLevel"] = 30,
 		["useConfig"] = true
@@ -102,6 +107,7 @@ return {
 		["Description"] = "Act 3",
 		["Area"] = "Azak Bog",
 		["Info"] = "Ignagduk",
+		["PassiveHash"] = 14354,
 		["Stat"] = "+30 to Spirit",
 		["AreaLevel"] = 36,
 		["useConfig"] = true
@@ -111,6 +117,7 @@ return {
 		["Description"] = "Act 3",
 		["Area"] = "Venom Crypts",
 		["Info"] = "Venom Draught",
+		["PassiveHash"] = 52660,
 		["Options"] = {
 			"25% increased Stun Threshold",
 			"30% increased Elemental Ailment Threshold",
@@ -124,6 +131,7 @@ return {
 		["Description"] = "Act 3",
 		["Area"] = "Jiquani's Machinarium",
 		["Info"] = "Blackjaw",
+		["PassiveHash"] = 49123,
 		["Stat"] = "+10% to Fire Resistance",
 		["AreaLevel"] = 37,
 		["useConfig"] = true
@@ -153,6 +161,7 @@ return {
 		["Description"] = "Act 4",
 		["Area"] = "Eye of Hinekora",
 		["Info"] = "Silent Hall",
+		["PassiveHash"] = 9654,
 		["Stat"] = "5% increased Maximum Mana",
 		["AreaLevel"] = 51,
 		["useConfig"] = true
@@ -162,6 +171,7 @@ return {
 		["Description"] = "Act 4",
 		["Area"] = "Eye of Hinekora",
 		["Info"] = "Tribal Medicine",
+		["PassiveHash"] = 61963,
 		["Options"] = {
 			"30% increased Global Armour, Evasion and Energy Shield",
 			"+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge",
@@ -174,6 +184,7 @@ return {
 		["Description"] = "Act 4",
 		["Area"] = "Halls Of The Dead",
 		["Info"] = "Tawhoa's Test",
+		["PassiveHash"] = 30762,
 		["Options"] = {
 			"+5 to Dexterity",
 			"+5% to Lightning Resistance",
@@ -186,6 +197,7 @@ return {
 		["Description"] = "Act 4",
 		["Area"] = "Halls Of The Dead",
 		["Info"] = "Tasalio's Test",
+		["PassiveHash"] = 61559,
 		["Options"] = {
 			"+5 to Intelligence",
 			"+5% to Cold Resistance",
@@ -198,6 +210,7 @@ return {
 		["Description"] = "Act 4",
 		["Area"] = "Halls Of The Dead",
 		["Info"] = "Ngamahu's Test",
+		["PassiveHash"] = 7855,
 		["Options"] = {
 			"+5 to Strength",
 			"+5% to Fire Resistance",
@@ -220,6 +233,7 @@ return {
 		["Description"] = "Act 4",
 		["Area"] = "Abandoned Prison",
 		["Info"] = "Goddess of Justice",
+		["PassiveHash"] = 64768,
 		["Options"] = {
 			"30% increased Life Recovery from Flasks",
 			"30% increased Mana Recovery from Flasks",
@@ -252,6 +266,7 @@ return {
 		["Description"] = "Interlude 2",
 		["Area"] = "Khari Crossing",
 		["Info"] = "Molten Shrine",
+		["PassiveHash"] = 48343,
 		["Stat"] = "5% increased maximum Life",
 		["AreaLevel"] = 61,
 		["useConfig"] = true
@@ -278,6 +293,7 @@ return {
 		["Description"] = "Interlude 3",
 		["Area"] = "Kriar Village",
 		["Info"] = "Lythara",
+		["PassiveHash"] = 55625,
 		["Stat"] = "+40 to Spirit",
 		["AreaLevel"] = 61,
 		["useConfig"] = true

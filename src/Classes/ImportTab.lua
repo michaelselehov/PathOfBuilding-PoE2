@@ -826,7 +826,9 @@ function ImportTabClass:DownloadItems()
 	end)
 end
 
-function ImportTabClass:ImportQuestRewardConfig(questStats)
+---@param questStats string[]
+---@param passiveHashes? number[] Since 1.0 completed quests are hidden passives instead of quest stats
+function ImportTabClass:ImportQuestRewardConfig(questStats, passiveHashes)
 	local configTab = self.build.configTab
 
 	-- Reduce a stat line to a numberless key + value (e.g. "+30 to [Spirit|Spirit]" -> "+# to spirit", 30)
@@ -846,6 +848,14 @@ function ImportTabClass:ImportQuestRewardConfig(questStats)
 			end
 		else
 			statTotals[key] = (statTotals[key] or 0) + value
+		end
+	end
+
+	local questPassives
+	if passiveHashes and not next(statTotals) then
+		questPassives = { }
+		for _, hash in ipairs(passiveHashes) do
+			questPassives[hash] = true
 		end
 	end
 
@@ -894,7 +904,21 @@ function ImportTabClass:ImportQuestRewardConfig(questStats)
 	for _, quest in ipairs(data.questRewards) do
 		if quest.useConfig == true then
 			local var = "quest" .. quest.Description .. quest.Area .. quest.Info
-			if quest.Stat then
+			if questPassives then
+				local completed = questPassives[quest.PassiveHash] or false
+				if not quest.PassiveHash then
+					-- It isn't known if the quest is completed, so keep the current setting
+				elseif quest.Stat then
+					if configTab.input[var] ~= completed then
+						configTab.input[var] = completed
+						updated = true
+					end
+				elseif not completed and configTab.input[var] ~= "None" then
+					-- The chosen option of completed quests isn't part of the response, so the current one is kept
+					configTab.input[var] = "None"
+					updated = true
+				end
+			elseif quest.Stat then
 				local matches = resolved[quest.Info] or matchQuest(splitLine(quest.Stat))
 				if configTab.input[var] ~= matches then
 					configTab.input[var] = matches
@@ -993,7 +1017,7 @@ function ImportTabClass:ImportPassiveTreeAndJewels(charData)
 	end
 
 	self.build.spec:AddUndoState()
-	self:ImportQuestRewardConfig(charPassiveData.quest_stats)
+	self:ImportQuestRewardConfig(charPassiveData.quest_stats, charPassiveData.hashes)
 	if not self.lastLeague then
 		self.lastLeague = charSelectLeague and charSelectLeague:GetSelValueByKey("league")
 	end
