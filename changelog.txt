@@ -1,3 +1,27 @@
+VERSION[0.26.0.2][2026/12/16]
+
+--- Trader ---
+* Add "Meet attributes" to make sure that the requirements of all items and gems are met
+* Attribute passives are switched first, then attribute and resistance runes are exchanged if necessary
+* Items with unmet attribute requirements are sorted last, and not accepted by "Find upgrade"
+* "Optimise current runes" can also fix the attributes of your current build
+
+VERSION[0.26.0.1][2026/12/16]
+
+--- Trader ---
+* Add "Optimise runes" to evaluate items with the best resistance runes in all of your equipment
+* Add "Optimise current runes" to improve the runes of your current equipment
+* Add "Find upgrade" to find the cheapest item which improves a stat by a given amount
+* Fix trade results overlapping their details
+
+--- New to Path of Building ---
+* Add support for most of the Infiltrator ascendancy. Impale is not supported yet
+* Fix `Trap Damage` and other trap modifiers not applying to trap skills (Filipe Cavalcante)
+
+--- Fixed Bugs ---
+* Fix crash when using "Find best" for trap weapons
+* Fix quest rewards being reset when importing a character again
+
 VERSION[0.26.0][2026/12/14]
 
 --- New to Path of Building ---
