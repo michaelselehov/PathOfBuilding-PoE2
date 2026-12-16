@@ -1677,6 +1677,14 @@ Items found by a search can always get other runes.]], not self.lockedRuneSlots[
 
 					local selectedSlot = getSelectedSlot()
 					local itemsSafe = self:FilterToSafeItems(items, selectedSlot and selectedSlot.slotName)
+					for i, _ in ipairs(itemsSafe) do
+						local item = new("Item"):Item(itemsSafe[i].item_string)
+						-- assume the user will add quality if they buy the item
+						if item.base then
+							item:NormaliseQuality()
+							itemsSafe[i].item_string = item:BuildRaw()
+						end
+					end
 
 					self:ApplyAugmentBehaviour(itemsSafe, context.slotTbl.slotName)
 
