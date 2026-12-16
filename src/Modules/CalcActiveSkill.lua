@@ -167,6 +167,10 @@ function calcs.createActiveSkill(activeEffect, supportList, env, actor, socketGr
 
 	-- Initialise skill types
 	activeSkill.skillTypes = copyTable(activeGrantedEffect.skillTypes)
+	if actor == env.player and activeSkill.skillTypes[SkillType.Area] and activeSkill.skillTypes[SkillType.Fire] and not activeSkill.skillTypes[SkillType.Persistent]
+		and env.modDB:Flag(nil, "NonPersistentAreaFireSkillsAreDetonators") then
+		activeSkill.skillTypes[SkillType.Detonator] = true
+	end
 	if activeGrantedEffect.minionSkillTypes then
 		activeSkill.minionSkillTypes = copyTable(activeGrantedEffect.minionSkillTypes)
 	end
@@ -849,6 +853,9 @@ function calcs.buildActiveSkillModList(env, activeSkill)
 		for k, v in pairs(activeStatSet.levels[activeEffect.level] or { }) do
 			grantedEffectLevel[k] = v
 		end
+	end
+	if activeEffect.srcInstance and (activeEffect.srcInstance.wardCostEfficiency or 0) ~= 0 then
+		skillModList:NewMod("WardCostEfficiency", "INC", activeEffect.srcInstance.wardCostEfficiency, "Tree")
 	end
 	if activeEffect.srcInstance and activeEffect.srcInstance.noReservation then
 		for _, resource in ipairs({ "mana", "life", "spirit" }) do

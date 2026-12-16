@@ -487,6 +487,9 @@ function calcs.reducePoolsByDamage(poolTable, damageTable, actor)
 		if output.TotalTotemLife then
 			alliesTakenBeforeYou["totems"] = { remaining = output.TotalTotemLife, percent = output.TotemAllyDamageMitigation / 100 }
 		end
+		if output.TotalShadeLife then
+			alliesTakenBeforeYou["shades"] = { remaining = output.TotalShadeLife, percent = output.ShadeAllyDamageMitigation / 100 }
+		end
 		if output.TotalVaalRejuvenationTotemLife then
 			alliesTakenBeforeYou["vaalRejuvenationTotems"] = { remaining = output.TotalVaalRejuvenationTotemLife, percent = output.VaalRejuvenationTotemAllyDamageMitigation / 100 }
 		end
@@ -712,6 +715,9 @@ local function incomingDamageBreakdown(breakdownTable, poolsRemaining, output)
 	end
 	if output.TotalTotemLife and output.TotalTotemLife > 0 then
 		t_insert(breakdownTable, s_format("\t%d "..colorCodes.GEM.."Total Totem Life ^7(%d remaining)", output.TotalTotemLife - poolsRemaining.AlliesTakenBeforeYou["totems"].remaining, poolsRemaining.AlliesTakenBeforeYou["totems"].remaining))
+	end
+	if output.TotalShadeLife and output.TotalShadeLife > 0 then
+		t_insert(breakdownTable, s_format("\t%d "..colorCodes.GEM.."Shade Life ^7(%d remaining)", output.TotalShadeLife - poolsRemaining.AlliesTakenBeforeYou["shades"].remaining, poolsRemaining.AlliesTakenBeforeYou["shades"].remaining))
 	end
 	if output.TotalVaalRejuvenationTotemLife and output.TotalVaalRejuvenationTotemLife > 0 then
 		t_insert(breakdownTable, s_format("\t%d "..colorCodes.GEM.."Total Vaal Rejuvenation Totem Life ^7(%d remaining)", output.TotalVaalRejuvenationTotemLife - poolsRemaining.AlliesTakenBeforeYou["vaalRejuvenationTotems"].remaining, poolsRemaining.AlliesTakenBeforeYou["vaalRejuvenationTotems"].remaining))
@@ -2057,6 +2063,9 @@ local function numberOfHitsToDie(output, actor, DamageIn)
 	if output.TotalTotemLife then
 		alliesTakenBeforeYou["totems"] = { remaining = output.TotalTotemLife, percent = output.TotemAllyDamageMitigation / 100 }
 	end
+	if output.TotalShadeLife then
+		alliesTakenBeforeYou["shades"] = { remaining = output.TotalShadeLife, percent = output.ShadeAllyDamageMitigation / 100 }
+	end
 	if output.TotalVaalRejuvenationTotemLife then
 		alliesTakenBeforeYou["vaalRejuvenationTotems"] = { remaining = output.TotalVaalRejuvenationTotemLife, percent = output.VaalRejuvenationTotemAllyDamageMitigation / 100 }
 	end
@@ -3114,6 +3123,31 @@ function calcs.buildDefenceEstimations(env, actor)
 			output["TotalTotemLife"] = modDB:Sum("BASE", nil, "TotalTotemLife")
 		end
 
+		-- from the nearest shade
+		output["ShadeAllyDamageMitigation"] = modDB:Sum("BASE", nil, "TakenFromShadesBeforeYou")
+		if output["ShadeAllyDamageMitigation"] ~= 0 then
+			local shadeLife = modDB:Override(nil, "TotalShadeLife")
+			local shadeSkillName
+			if not shadeLife then
+				-- it isn't known which Shade is the nearest one, so use the one with the most Life
+				shadeLife = 0
+				for _, activeSkill in ipairs(actor.activeSkillList) do
+					local baseLife = activeSkill.skillData.shadeBaseLife
+					if baseLife then
+						local life = round(baseLife * calcLib.mod(activeSkill.skillModList, activeSkill.skillCfg, "ShadeLife"))
+						if life > shadeLife then
+							shadeLife = life
+							shadeSkillName = activeSkill.activeEffect.grantedEffect.name
+						end
+					end
+				end
+			end
+			output["TotalShadeLife"] = shadeLife
+			if breakdown then
+				breakdown["TotalShadeLife"] = { s_format("%d ^8(%s)", shadeLife, shadeSkillName or "from config") }
+			end
+		end
+
 		-- from VaalRejuveTotem
 		output["VaalRejuvenationTotemAllyDamageMitigation"] = modDB:Sum("BASE", nil, "takenFromVaalRejuvenationTotemsBeforeYou") + output["TotemAllyDamageMitigation"]
 		if output["VaalRejuvenationTotemAllyDamageMitigation"] ~= output["TotemAllyDamageMitigation"] then
@@ -3641,6 +3675,11 @@ function calcs.buildDefenceEstimations(env, actor)
 			if output["TotalTotemLife"] and output["TotalTotemLife"] > 0 then
 				local poolProtected = output["TotalTotemLife"] / (output["TotemAllyDamageMitigation"] / 100) * (1 - output["TotemAllyDamageMitigation"] / 100)
 				output[damageType.."TotalHitPool"] = m_max(output[damageType.."TotalHitPool"] - poolProtected, 0) + m_min(output[damageType.."TotalHitPool"], poolProtected) / (1 - output["TotemAllyDamageMitigation"] / 100)
+			end
+			-- shades
+			if output["TotalShadeLife"] and output["TotalShadeLife"] > 0 then
+				local poolProtected = output["TotalShadeLife"] / (output["ShadeAllyDamageMitigation"] / 100) * (1 - output["ShadeAllyDamageMitigation"] / 100)
+				output[damageType.."TotalHitPool"] = m_max(output[damageType.."TotalHitPool"] - poolProtected, 0) + m_min(output[damageType.."TotalHitPool"], poolProtected) / (1 - output["ShadeAllyDamageMitigation"] / 100)
 			end
 			if output["TotalVaalRejuvenationTotemLife"] and output["TotalVaalRejuvenationTotemLife"] > 0 then
 				local poolProtected = output["TotalVaalRejuvenationTotemLife"] / (output["VaalRejuvenationTotemAllyDamageMitigation"] / 100) * (1 - output["VaalRejuvenationTotemAllyDamageMitigation"] / 100)

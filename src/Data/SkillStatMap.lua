@@ -8,6 +8,15 @@ return function(mod, flag, skill)
 --
 -- Skill data modifiers
 --
+["skill_shade_base_maximum_life"] = {
+	skill("shadeBaseLife", nil),
+},
+["shade_maximum_life_+%"] = {
+	mod("ShadeLife", "INC", nil),
+},
+["support_shade_maximum_life_+%_final"] = {
+	mod("ShadeLife", "MORE", nil),
+},
 ["base_skill_effect_duration"] = {
 	skill("duration", nil),
 	div = 1000,

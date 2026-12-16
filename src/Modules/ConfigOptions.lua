@@ -801,6 +801,9 @@ Huge sets the radius to 11.
 	{ var = "TotalTotemLife", type = "countAllowZero", label = "Total Totem Life:", ifOption = "conditionHaveTotem", ifMod = "TakenFromTotemsBeforeYou", tooltip = "The total life of your Totems (excluding Vaal Rejuvenation Totem) that can be taken before yours (used by totem mastery)", apply = function(val, modList, enemyModList)
 		modList:NewMod("TotalTotemLife", "BASE", val, "Config")
 	end },
+	{ var = "TotalShadeLife", type = "countAllowZero", label = "Shade Life override:", ifOption = "conditionHaveShade", ifMod = "TakenFromShadesBeforeYou", tooltip = "Overrides the Life of your nearest Shade that can be taken before yours.\nThe Shade Skill with the most Life is used by default.", apply = function(val, modList, enemyModList)
+		modList:NewMod("TotalShadeLife", "OVERRIDE", val, "Config")
+	end },
 	{ var = "TotalRadianceSentinelLife", type = "countAllowZero", label = "Total life pool of Sentinel of Radiance", ifMod = "takenFromRadianceSentinelBeforeYou", apply = function(val, modList, enemyModList)
 		modList:NewMod("TotalRadianceSentinelLife", "BASE", val, "Config")
 	end },
@@ -1027,6 +1030,12 @@ Huge sets the radius to 11.
 	end },
 	{ var = "conditionHaveTotem", type = "check", label = "Do you have a Totem summoned?", ifCond = "HaveTotem", tooltip = "You will automatically be considered to have a Totem if your main skill is a Totem,\nbut you can use this option to force it if necessary.", apply = function(val, modList, enemyModList)
 		modList:NewMod("Condition:HaveTotem", "FLAG", true, "Config", { type = "Condition", var = "Combat" })
+	end },
+	{ var = "conditionHaveShade", type = "check", label = "Do you have a Shade nearby?", ifCond = "HaveShade", apply = function(val, modList, enemyModList)
+		modList:NewMod("Condition:HaveShade", "FLAG", true, "Config", { type = "Condition", var = "Combat" })
+	end },
+	{ var = "conditionDetonatedByDetonator", type = "check", label = "Is the Skill detonated by a Detonator?", ifCond = "DetonatedByDetonator", tooltip = "Applies bonuses for Skills which are detonated by Detonators, such as Leave No Trace,\nto Skills which would otherwise detonate after some time.", apply = function(val, modList, enemyModList)
+		modList:NewMod("Condition:DetonatedByDetonator", "FLAG", true, "Config", { type = "Condition", var = "Combat" })
 	end },
 	{ var = "conditionSummonedTotemRecently", type = "check", label = "Have you Summoned a Totem Recently?", ifCond = "SummonedTotemRecently", tooltip = "You will automatically be considered to have Summoned a Totem Recently if your main skill is a Totem,\nbut you can use this option to force it if necessary.", apply = function(val, modList, enemyModList)
 		modList:NewMod("Condition:SummonedTotemRecently", "FLAG", true, "Config", { type = "Condition", var = "Combat" })

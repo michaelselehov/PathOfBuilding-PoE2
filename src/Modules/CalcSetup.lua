@@ -1894,6 +1894,10 @@ function calcs.initEnv(build, mode, override, specEnv)
 				for _, skill in ipairs(node.grantedSkills) do
 					local grantedSkill = copyTable(skill)
 					grantedSkill.sourceNode = node
+					if node.modList then
+						grantedSkill.noReservation = grantedSkill.noReservation or node.modList:Flag(nil, "GrantedSkillsHaveNoReservation")
+						grantedSkill.wardCostEfficiency = node.modList:Sum("INC", nil, "GrantedSkillsWardCostEfficiency")
+					end
 					t_insert(env.grantedSkillsNodes, grantedSkill)
 				end
 			end
@@ -2050,6 +2054,7 @@ function calcs.initEnv(build, mode, override, specEnv)
 				activeGemInstance.noSupports = grantedSkill.noSupports
 				group.noSupports = grantedSkill.noSupports
 				activeGemInstance.noReservation = grantedSkill.noReservation
+				activeGemInstance.wardCostEfficiency = grantedSkill.wardCostEfficiency
 				activeGemInstance.triggered = grantedSkill.triggered
 				activeGemInstance.triggerChance = grantedSkill.triggerChance
 				group.gemList[1] = activeGemInstance
