@@ -219,6 +219,25 @@ describe("ImportTab", function()
 		assert.is_true(build.spec.nodes[52449].alloc)
 	end)
 
+	it("imports the selected option if several share their name", function()
+		build.importTab:ImportPassiveTreeAndJewels({
+			name = "Same Name Test",
+			class = "Duelist1",
+			league = "Test",
+			level = 90,
+			jewels = { },
+			passives = {
+				hashes = { 64768 },
+				specialisations = { },
+				skill_overrides = { ["64768"] = { name = "Goddess of Justice", stats = { "30% increased Mana Recovery from [Flask|Flasks]" } } },
+				jewel_data = { },
+				quest_stats = { },
+			},
+		})
+		assert.are.equals(57480, build.spec.hashOverrides[64768].variantEffectId)
+		assert.is_true(build.spec.nodes[64768].alloc)
+	end)
+
 	it("imports the Runic Ward item property and same-named bases", function()
 		build.importTab:ImportItem({
 			id = "runic-ward-test",

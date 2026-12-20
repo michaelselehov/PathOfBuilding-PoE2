@@ -972,11 +972,18 @@ function ImportTabClass:ImportPassiveTreeAndJewels(charData)
 		local node = id and tree.nodes[id]
 		if node and node.isMultipleChoiceVariant then
 			local matched = false
+			local importedStats = escapeGGGString(table.concat(nodeInfo.stats or { }, "\n"))
 			for _, option in ipairs(node.options) do
 				if option.dn == nodeInfo.name then
-					variantOverrides[id] = { variantEffectId = option.effectId }
-					matched = true
-					break
+					-- some options share their name, e.g. of Goddess of Justice, so prefer the one with the same stats
+					local sameStats = table.concat(option.stats or { }, "\n") == importedStats
+					if sameStats or not matched then
+						variantOverrides[id] = { variantEffectId = option.effectId }
+						matched = true
+					end
+					if sameStats then
+						break
+					end
 				end
 			end
 			if not matched then
