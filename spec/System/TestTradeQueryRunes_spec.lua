@@ -206,11 +206,12 @@ describe("TradeQuery rune optimisation", function()
 		finishJobs()
 		local result = tradeQuery.resultTbl[row_idx][2]
 		local compared
+		local originalFunc = build.AddStatComparesToTooltip
 		build.AddStatComparesToTooltip = function(_, _, _, output)
 			compared = compared or output
 		end
 		tradeQuery.controls["resultDropdown" .. row_idx].tooltipFunc(new("Tooltip"):Tooltip(), "DROP", 1, nil)
-		build.AddStatComparesToTooltip = nil
+		build.AddStatComparesToTooltip = originalFunc
 		assert.are.equals(result.evaluation[1].output.TotalEHP, compared.TotalEHP)
 		assert.are.equals(0, compared.MissingColdResist)
 	end)
@@ -269,8 +270,74 @@ describe("TradeQuery rune optimisation", function()
 		finishJobs()
 		assert.is_not_nil(tradeQuery:GetRuneSwap(result))
 
-		recalculate()
+		tradeQuery.controls.prioritiseResistCap.changeFunc(false)
 		assert.is_nil(tradeQuery:GetRuneSwap(result))
+	end)
+
+	describe("cached runes", function()
+		local row_idx, result
+		before_each(function()
+			row_idx = getGlovesRow()
+			setResults(row_idx)
+			tradeQuery.controls.optimiseRunes.changeFunc(true)
+			finishJobs()
+			result = tradeQuery.resultTbl[row_idx][2]
+		end)
+		local function reopen()
+			main:ClosePopup()
+			tradeQuery:PriceItem()
+		end
+
+		it("are kept when nothing has changed", function()
+			local runeSwap = result.runeSwap
+			local evaluation = result.evaluation
+			-- like importing the same character again
+			equip("Boots", makeRaw("Rough Greaves", { "Greater Desert Rune" }, { }))
+			recalculate()
+			reopen()
+			assert.are.equals(0, #tradeQuery.runeJobs)
+			assert.are.equals(runeSwap, tradeQuery:GetRuneSwap(result))
+			assert.are.equals(evaluation, result.evaluation)
+			assert.is_falsy(tradeQuery.controls.recalculateRunes:IsEnabled())
+			assert.are.same({ 2, 1 }, getResultOrder(row_idx))
+		end)
+
+		it("keep the selected result when the trader is opened again", function()
+			tradeQuery.controls["resultDropdown" .. row_idx]:SetSel(2)
+			reopen()
+			assert.are.equals(1, tradeQuery.itemIndexTbl[row_idx])
+			assert.are.equals(2, tradeQuery.controls["resultDropdown" .. row_idx].selIndex)
+		end)
+
+		it("are applied to the new equipment until they are recalculated", function()
+			equip("Boots", makeRaw("Rough Greaves", { "Greater Desert Rune" }, { "+50 to maximum Life" }))
+			recalculate()
+			reopen()
+			assert.are.equals(0, #tradeQuery.runeJobs)
+			local runeSwap = tradeQuery:GetRuneSwap(result)
+			assert.are.equals(result.runeSwap, runeSwap.source)
+			assert.are.equals(1, #runeSwap.changes)
+			assert.are.same({ "Greater Glacial Rune" }, runeSwap.equippedItems.Boots.runes)
+			assert.is_truthy(runeSwap.equippedItems.Boots:BuildRaw():find("+50 to maximum Life", 1, true))
+			assert.are.equals(runeSwap, result.evaluation.runeSwap)
+			assert.are.equals(runeSwap, tradeQuery:GetRuneSwap(result))
+
+			assert.is_truthy(tradeQuery.controls.recalculateRunes:IsEnabled())
+			tradeQuery.controls.recalculateRunes.onClick()
+			assert.are.equals(1, #tradeQuery.runeJobs)
+			finishJobs()
+			assert.is_nil(tradeQuery:GetRuneSwap(result).source)
+			assert.is_falsy(tradeQuery.controls.recalculateRunes:IsEnabled())
+		end)
+
+		it("leave out changes which are no longer possible", function()
+			equip("Boots", makeRaw("Rough Greaves", { "Greater Glacial Rune" }, { }))
+			recalculate()
+			reopen()
+			local runeSwap = tradeQuery:GetRuneSwap(result)
+			assert.are.same({ }, runeSwap.changes)
+			assert.are.same({ }, runeSwap.equippedItems)
+		end)
 	end)
 
 	it("spreads the work over several frames", function()

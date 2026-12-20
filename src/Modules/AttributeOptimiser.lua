@@ -249,6 +249,35 @@ function attributeOptimiser.CreatePlanner(build, weaponSet)
 	return planner
 end
 
+-- Returns a plan with the same choices for the passives which are allocated now, e.g. after the tree has been imported again.
+-- Passives which can't be switched anymore, or already grant the chosen attribute, are left out.
+---@param build Build
+---@param weaponSet integer
+---@param plan AttributePlan
+---@return AttributePlan
+function attributeOptimiser.UpdatePlan(build, weaponSet, plan)
+	local nodes = getSwitchableNodes(build.spec, weaponSet)
+	local newPlan = { switches = { }, addNodes = { }, removeNodes = { }, choices = { }, shortage = plan.shortage, count = 0 }
+	for _, to in ipairs(attributes) do
+		for _, from in ipairs(sources) do
+			local count = 0
+			for _, node in ipairs(from ~= to and nodes[from] or { }) do
+				if plan.choices[node.id] == attributeNames[to] then
+					newPlan.addNodes[createSwitchedNode(build.spec, node, to)] = true
+					newPlan.removeNodes[node] = true
+					newPlan.choices[node.id] = attributeNames[to]
+					count = count + 1
+				end
+			end
+			if count > 0 then
+				t_insert(newPlan.switches, { from = attributeNames[from], to = attributeNames[to], count = count })
+				newPlan.count = newPlan.count + count
+			end
+		end
+	end
+	return newPlan
+end
+
 -- Switches the passives of the current tree
 ---@param build Build
 ---@param plan AttributePlan

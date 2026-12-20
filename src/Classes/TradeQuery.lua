@@ -750,6 +750,14 @@ and the "Use Iron Runes", "Meet attributes", "Prioritise res. cap" and per item 
 even while "Optimise runes" is disabled.
 The changes are shown before anything is applied.]]
 
+	self.controls.recalculateRunes = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.optimiseCurrentRunes, "RIGHT" }, { 8, 0, 140, row_height }, "Recalculate runes", function()
+		self:RecalculateRunes()
+	end)
+	self.controls.recalculateRunes.shown = function() return self.optimiseRunes end
+	self.controls.recalculateRunes.enabled = function() return self:HasOutdatedRunes() end
+	self.controls.recalculateRunes.tooltipText = [[Find the best runes for all results again.
+Available once your build has changed. Until then the results keep the runes which were chosen for them before.]]
+
 	self.controls.pbNotice = new("LabelControl"):LabelControl({ "BOTTOMRIGHT", nil, "BOTTOMRIGHT" }, { -row_height - pane_margins_vertical - row_vertical_padding, -pane_margins_vertical, 300, row_height }, "")
 
 	-- used in PopupDialog:Draw()
@@ -785,6 +793,8 @@ The changes are shown before anything is applied.]]
 		end
 	end
 	self:PullCXData()
+	-- the build may have changed since the trader was closed
+	self:UpdateAllResults()
 	main:OpenPopup(pane_width, self.pane_height, "Trader", self.controls, nil, nil, "close", (scrollBarShown and scrollBarFunc or nil))
 end
 
@@ -980,8 +990,15 @@ end
 -- Evaluates the results again after a setting for runes has changed
 function TradeQueryClass:RefreshRuneResults()
 	self.itemsTab.modFlag = true
-	for row_idx in pairs(self.resultTbl) do
-		self:UpdateControlsWithItems(row_idx, true)
+	self:UpdateAllResults()
+end
+
+-- Evaluates and sorts all results again, as far as that is necessary
+function TradeQueryClass:UpdateAllResults()
+	for row_idx in pairs(self.slotTables) do
+		if self.resultTbl[row_idx] and self.controls["resultDropdown" .. row_idx] then
+			self:UpdateControlsWithItems(row_idx, true)
+		end
 	end
 end
 
@@ -1030,30 +1047,156 @@ local function getRowItemSlotName(slotTbl)
 	return jewelNodeId and "Jewel " .. tostring(jewelNodeId) or slotTbl.slotName
 end
 
+-- Identifies the current state of the build by its contents. The calculations are replaced whenever the build is
+-- recalculated, e.g. by importing the same character again, which doesn't mean that anything has changed.
+---@return string
+function TradeQueryClass:GetBuildKey()
+	local calcFunc, baseOutput = self.itemsTab.build.calcsTab:GetMiscCalculator()
+	if self.buildKey and self.buildKeyCalcFunc == calcFunc then
+		return self.buildKey
+	end
+	local parts = { "Weapon set " .. self:GetCalculatedWeaponSet() }
+	for stat, value in pairs(baseOutput) do
+		if type(value) == "number" then
+			-- the order of additions isn't always the same
+			t_insert(parts, s_format("%s=%.6g", stat, value))
+		elseif type(value) ~= "table" then
+			t_insert(parts, s_format("%s=%s", stat, tostring(value)))
+		end
+	end
+	for slotName, item in pairs(self:GetItemsWithRunes()) do
+		t_insert(parts, slotName .. "=" .. item:BuildRaw():gsub("Unique ID: [^\n]*\n", ""))
+	end
+	for nodeId, node in pairs(self.itemsTab.build.spec.allocNodes) do
+		t_insert(parts, s_format("Node %s=%s", nodeId, node.dn))
+	end
+	t_sort(parts)
+	self.buildKey = table.concat(parts, "\n")
+	self.buildKeyCalcFunc = calcFunc
+	return self.buildKey
+end
+
+-- Identifies the settings which the choice of runes depends on
+---@return string
+function TradeQueryClass:GetRuneSettingsKey()
+	local parts = { tostring(self.optimiseDefenceRunes), tostring(self.prioritiseResistCap), tostring(self.meetAttributes), self:GetLockedRuneSlotsString() }
+	for _, stat in ipairs(self.statSortSelectionList) do
+		t_insert(parts, s_format("%s=%s", tostring(stat.stat), tostring(stat.weightMult)))
+	end
+	return table.concat(parts, "|")
+end
+
 -- Everything that the choice of runes depends on, apart from the result itself
 function TradeQueryClass:GetRuneState()
 	return {
 		calcFunc = (self.itemsTab.build.calcsTab:GetMiscCalculator()),
+		buildKey = self:GetBuildKey(),
+		settingsKey = self:GetRuneSettingsKey(),
 		statWeights = self.statSortSelectionList,
 		optimiseDefenceRunes = self.optimiseDefenceRunes,
 		prioritiseResistCap = self.prioritiseResistCap,
 		meetAttributes = self.meetAttributes,
-		lockedRuneSlots = self:GetLockedRuneSlotsString(),
 	}
 end
 
 function TradeQueryClass:IsRuneStateCurrent(state)
-	for key, value in pairs(self:GetRuneState()) do
-		if state[key] ~= value then
-			return false
-		end
-	end
-	return true
+	return state.settingsKey == self:GetRuneSettingsKey() and state.buildKey == self:GetBuildKey()
 end
 
--- Returns the optimised runes of a result, unless they are missing or outdated
+-- Whether the calculations used by a state have been replaced, even if they would return the same
+function TradeQueryClass:IsRuneStateRecalculated(state)
+	return state.calcFunc ~= self.itemsTab.build.calcsTab:GetMiscCalculator()
+end
+
+-- Returns the optimised runes of a result, unless they are missing or the settings have changed.
+-- If the build has changed, the same changes are made to what is equipped now, see RecalculateRunes.
+---@return RuneSwap?
 function TradeQueryClass:GetRuneSwap(result)
-	return self.optimiseRunes and result.runeSwap and self:IsRuneStateCurrent(result.runeSwap.state) and result.runeSwap or nil
+	local runeSwap = result.runeSwap
+	if not self.optimiseRunes or not runeSwap or runeSwap.state.settingsKey ~= self:GetRuneSettingsKey() then
+		return nil
+	end
+	if runeSwap.state.buildKey ~= self:GetBuildKey() then
+		if not result.outdatedRuneSwap or result.outdatedRuneSwap.source ~= runeSwap or result.outdatedRuneSwap.state.buildKey ~= self:GetBuildKey() then
+			result.outdatedRuneSwap = self:CreateOutdatedRuneSwap(runeSwap)
+		end
+		runeSwap = result.outdatedRuneSwap
+	end
+	local plan = runeSwap.attributePlan
+	for node in pairs(plan and plan.removeNodes or { }) do
+		if self.itemsTab.build.spec.allocNodes[node.id] ~= node then
+			-- the tree has been loaded again
+			runeSwap.attributePlan = attributeOptimiser.UpdatePlan(self.itemsTab.build, self:GetCalculatedWeaponSet(), plan)
+			break
+		end
+	end
+	return runeSwap
+end
+
+-- Makes the changes of a rune swap to the items and passives of the current build, as far as they are still possible
+---@param runeSwap RuneSwap
+---@return RuneSwap
+function TradeQueryClass:CreateOutdatedRuneSwap(runeSwap)
+	local items = self:GetItemsWithRunes()
+	local runes = { }
+	local changes = { }
+	for _, change in ipairs(runeSwap.changes) do
+		local item = items[change.slotName]
+		local oldItem = runeSwap.equippedItems[change.slotName]
+		if change.slotName == runeSwap.slotName then
+			t_insert(changes, change)
+		elseif item and oldItem and item.type == oldItem.type and item.runes[change.index] == change.from then
+			runes[change.slotName] = runes[change.slotName] or copyTable(item.runes)
+			runes[change.slotName][change.index] = change.to
+			t_insert(changes, change)
+		end
+	end
+	local equippedItems = { }
+	for slotName, itemRunes in pairs(runes) do
+		equippedItems[slotName] = runeOptimiser.CopyItemWithRunes(items[slotName], itemRunes)
+	end
+	local plan = runeSwap.attributePlan
+	return {
+		state = self:GetRuneState(),
+		source = runeSwap,
+		slotName = runeSwap.slotName,
+		item = runeSwap.item,
+		equippedItems = equippedItems,
+		changes = changes,
+		weight = runeSwap.weight,
+		attributePlan = plan and attributeOptimiser.UpdatePlan(self.itemsTab.build, self:GetCalculatedWeaponSet(), plan),
+	}
+end
+
+-- Whether the runes of any result were chosen for an earlier state of the build
+---@return boolean
+function TradeQueryClass:HasOutdatedRunes()
+	if not self.optimiseRunes then
+		return false
+	end
+	local buildKey = self:GetBuildKey()
+	for row_idx in pairs(self.slotTables) do
+		for _, result in ipairs(self.resultTbl[row_idx] or { }) do
+			if result.runeSwap and result.runeSwap.state.buildKey ~= buildKey then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Chooses the runes again for all results which are based on an earlier state of the build
+function TradeQueryClass:RecalculateRunes()
+	local buildKey = self:GetBuildKey()
+	for row_idx in pairs(self.slotTables) do
+		for _, result in ipairs(self.resultTbl[row_idx] or { }) do
+			if result.runeSwap and result.runeSwap.state.buildKey ~= buildKey then
+				result.runeSwap = nil
+				result.outdatedRuneSwap = nil
+			end
+		end
+	end
+	self:UpdateAllResults()
 end
 
 -- Returns the weapon set which the calculations are based on
@@ -1142,6 +1285,7 @@ end
 ---@field changes RuneChange[]
 ---@field weight number
 ---@field attributePlan? AttributePlan The attribute passives to switch, if attributes have to be met
+---@field source? RuneSwap What this is based on, if the runes were chosen for an earlier state of the build
 
 -- Returns what has to be passed to the calculations to include all changes
 ---@param runeSwap RuneSwap
@@ -1314,7 +1458,7 @@ function TradeQueryClass:ProcessCurrentRunesJob()
 		self.currentRunesJob = nil
 		return
 	end
-	if not job.co or not self:IsRuneStateCurrent(job.state) then
+	if not job.co or self:IsRuneStateRecalculated(job.state) or not self:IsRuneStateCurrent(job.state) then
 		job.state = self:GetRuneState()
 		job.co = coroutine.create(function()
 			return self:OptimiseRunes(self:GetItemsWithRunes(), job.state, function(changedItems, plan)
@@ -1345,7 +1489,7 @@ function TradeQueryClass:ProcessRuneJobs()
 	if self.outdatedCalcFunc and self.outdatedCalcFunc ~= self.itemsTab.build.calcsTab:GetMiscCalculator() then
 		self.outdatedCalcFunc = nil
 		if self:IsTraderOpen() then
-			self:RefreshRuneResults()
+			self:RecalculateRunes()
 		end
 	end
 	if self.currentRunesJob then
@@ -1362,7 +1506,7 @@ function TradeQueryClass:ProcessRuneJobs()
 		t_remove(self.runeJobs, 1)
 		return
 	end
-	if not job.co or job.results ~= results or not self:IsRuneStateCurrent(job.state) then
+	if not job.co or job.results ~= results or self:IsRuneStateRecalculated(job.state) or not self:IsRuneStateCurrent(job.state) then
 		job.results = results
 		job.state = self:GetRuneState()
 		job.done = 0
@@ -1731,6 +1875,9 @@ function TradeQueryClass:AddRuneSwapTooltip(tooltip, evaluation)
 		for _, text in ipairs(texts) do
 			tooltip:AddLine(16, "^7  " .. text)
 		end
+	end
+	if evaluation.runeSwap.source then
+		tooltip:AddLine(16, colorCodes.WARNING .. "Chosen for an earlier state of your build, use \"Recalculate runes\" to update")
 	end
 	local missingAttributes = evaluation[1].missingAttributes
 	if missingAttributes and missingAttributes[1] then

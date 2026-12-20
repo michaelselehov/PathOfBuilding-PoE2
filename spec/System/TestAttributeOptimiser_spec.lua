@@ -196,6 +196,31 @@ describe("Attribute optimiser", function()
 			assert.are.equals(-7, getSpare(build.calcsTab.mainOutput).Int)
 		end)
 
+		it("updates a plan for a tree which has been loaded again", function()
+			setSpare({ Str = 0, Dex = 20, Int = -8 })
+			local result, output = plan()
+			assert.are.equals(2, result.count)
+			local oldSpec = build.spec
+			build.treeTab:SetActiveSpec(1)
+			loadBuildFromXML(build:SaveDB("test"))
+			runCallback("OnFrame")
+			assert.are_not.equals(oldSpec, build.spec)
+			local weaponSet = build.itemsTab.tradeQuery:GetCalculatedWeaponSet()
+			local updated = attributeOptimiser.UpdatePlan(build, weaponSet, result)
+			assert.are.same(result.switches, updated.switches)
+			assert.are.same(result.choices, updated.choices)
+			for node in pairs(updated.removeNodes) do
+				assert.are.equals(build.spec.allocNodes[node.id], node)
+			end
+			local newOutput = build.calcsTab:GetMiscCalculator()({ addNodes = updated.addNodes, removeNodes = updated.removeNodes })
+			assert.are.same({ output.Str, output.Dex, output.Int }, { newOutput.Str, newOutput.Dex, newOutput.Int })
+
+			-- nothing is left to do after the passives have been switched
+			attributeOptimiser.Apply(build, updated)
+			runCallback("OnFrame")
+			assert.are.equals(0, attributeOptimiser.UpdatePlan(build, weaponSet, result).count)
+		end)
+
 		it("can be undone", function()
 			setSpare({ Str = 3, Dex = 12, Int = -7 })
 			build.spec:ResetUndo()

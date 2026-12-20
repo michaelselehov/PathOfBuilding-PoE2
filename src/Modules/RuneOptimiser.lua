@@ -201,7 +201,7 @@ end
 ---@param item Item
 ---@param runes string[]
 ---@return Item
-local function copyItemWithRunes(item, runes)
+function runeOptimiser.CopyItemWithRunes(item, runes)
 	local copy = new("Item"):Item(item:BuildRaw())
 	-- modifier sources refer to the item by id
 	copy.id = item.id
@@ -322,7 +322,7 @@ function runeOptimiser.Optimise(items, sockets, scoreFunc, options)
 		for slotIndex, slot in ipairs(slots) do
 			local variant = slot.variants[selection[slotIndex]]
 			if variant.changes > 0 then
-				slot.variantItems[variant] = slot.variantItems[variant] or copyItemWithRunes(slot.item, variant.runes)
+				slot.variantItems[variant] = slot.variantItems[variant] or runeOptimiser.CopyItemWithRunes(slot.item, variant.runes)
 				changedItems[slot.name] = slot.variantItems[variant]
 			end
 		end
