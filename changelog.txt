@@ -1,3 +1,11 @@
+VERSION[0.27.0.1][2026/12/20]
+
+* Update to Path of Building 0.27.0, see below
+* Quest rewards are part of the passive tree now. Import your character again to restore them in older builds
+
+--- Trader ---
+* "Find upgrade" assumes that you improve the quality of items, like "Find best" does now
+
 VERSION[0.27.0][2026/12/20]
 
 --- New to Path of Building ---
