@@ -71,16 +71,8 @@ describe("Infiltrator", function()
 	end)
 
 	it("uses the Life of Shade Skills", function()
-		local gemName
-		for _, gem in pairs(data.gems) do
-			for _, statSet in ipairs(gem.grantedEffect.statSets or { }) do
-				if isValueInArray(statSet.stats or { }, "skill_shade_base_maximum_life") and not gem.grantedEffect.support then
-					gemName = (not gemName or gem.name < gemName) and gem.name or gemName
-				end
-			end
-		end
-		assert.is_not_nil(gemName)
-		build.skillsTab:PasteSocketGroup(gemName .. " 20/0 1")
+		equip("New Item\nGlass Shank")
+		build.skillsTab:PasteSocketGroup("Shroud 20/0 1")
 		setOption("conditionHaveShade", true)
 		local mods = "20% of Damage from Hits is taken from your nearest Shade's Life before you"
 		local life = setMods(mods).TotalShadeLife
