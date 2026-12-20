@@ -112,6 +112,7 @@ function main:Init()
 	self.notSupportedModTooltips = true
 	self.notSupportedTooltipText = " ^8(Not supported in PoB yet)"
 	--self.showPublicBuilds = true
+	self.autoSave = false
 	self.showFlavourText = true
 	self.showAnimations = true
 	self.showAllItemAffixes = true
@@ -680,6 +681,9 @@ function main:LoadSettings(ignoreBuild)
 				if node.attrib.invertSliderScrollDirection then
 					self.invertSliderScrollDirection = node.attrib.invertSliderScrollDirection == "true"
 				end
+				if node.attrib.autoSave then
+					self.autoSave = node.attrib.autoSave == "true"
+				end
 				if node.attrib.disableDevAutoSave then
 					self.disableDevAutoSave = node.attrib.disableDevAutoSave == "true"
 				end
@@ -828,6 +832,7 @@ function main:SaveSettings()
 		migrateAugments = tostring(self.migrateAugments),
 		notSupportedModTooltips = tostring(self.notSupportedModTooltips),
 		invertSliderScrollDirection = tostring(self.invertSliderScrollDirection),
+		autoSave = tostring(self.autoSave),
 		disableDevAutoSave = tostring(self.disableDevAutoSave),
 		--showPublicBuilds = tostring(self.showPublicBuilds),
 		showFlavourText = tostring(self.showFlavourText),

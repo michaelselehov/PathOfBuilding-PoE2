@@ -13,6 +13,10 @@ local m_max = math.max
 local m_floor = math.floor
 local m_abs = math.abs
 local s_format = string.format
+
+-- in milliseconds
+local AUTO_SAVE_DELAY = 3000
+
 local function firstToUpper(str)
 	return (str:gsub("^%l", string.upper))
 end
@@ -80,6 +84,8 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	end
 
 	self.abortSave = true
+	self.autoSaveTime = nil
+	self.autoSaveFailed = nil
 	self.acts = {
 		{ level = 1, questPoints = 0 },
 		{ level = 16, questPoints = 4 },
@@ -118,6 +124,24 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		return self.dbFileName
 	end
 
+	-- the label is left out if there is no room for it
+	local autoSaveLabelWidth = DrawStringWidth(14, "VAR", "Auto-save:") + 5
+	local function isAutoSaveLabelShown()
+		local saveAsX = self.controls.saveAs:GetPos()
+		return saveAsX + self.controls.saveAs:GetSize() + 8 + autoSaveLabelWidth + 18 + 8 < self.controls.pointDisplay:GetPos()
+	end
+	self.controls.autoSave = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.saveAs, "RIGHT" }, { function()
+		return isAutoSaveLabelShown() and 8 + autoSaveLabelWidth or 8
+	end, 0, 18 }, "Auto-save:", function(state)
+		main.autoSave = state
+		self.autoSaveFailed = nil
+		main:SaveSettings()
+	end, [[Save the build a few seconds after it has been changed, and without asking when you leave it.
+This applies to all builds which have been saved once. There is no way back to the last version you saved yourself.]], main.autoSave)
+	self.controls.autoSave.label = function()
+		return isAutoSaveLabelShown() and "Auto-save:" or nil
+	end
+
 	-- conditional for smaller screens to move "Current build" to the side bar
 	local function buildNameConditional()
 		return self.anchorTopBarRight:GetPos() < 900
@@ -127,7 +151,8 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		local limit = buildNameConditional() and 203 or
 			(self.anchorTopBarRight:GetPos() - 98 - 58
 			- self.controls.pointDisplay:GetSize() - self.controls.levelScalingButton:GetSize() - self.controls.characterLevel:GetSize()
-			- self.controls.back:GetSize() - self.controls.save:GetSize() - self.controls.saveAs:GetSize())
+			- self.controls.back:GetSize() - self.controls.save:GetSize() - self.controls.saveAs:GetSize()
+			- autoSaveLabelWidth - self.controls.autoSave:GetSize() - 8)
 		local bnw = DrawStringWidth(16, "VAR", self.buildName)
 		self.strWidth = m_min(bnw, limit)
 		self.strLimited = bnw > limit
@@ -157,7 +182,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		end
 	end
 	self.controls.buildName.x = function()
-		return buildNameConditional() and -196 or 8
+		return buildNameConditional() and -196 or 8 + autoSaveLabelWidth + self.controls.autoSave:GetSize() + 8
 	end
 	self.controls.buildName.y = function()
 		return buildNameConditional() and 32 or 0
@@ -1451,6 +1476,7 @@ function buildMode:OnFrame(inputEvents)
 	end
 
 	self.unsaved = self.modFlag or self.notesTab.modFlag or self.partyTab.modFlag or self.configTab.modFlag or self.treeTab.modFlag or self.treeTab.searchFlag or self.spec.modFlag or self.skillsTab.modFlag or self.itemsTab.modFlag or self.calcsTab.modFlag
+	self:AutoSave()
 
 	SetDrawLayer(5)
 
@@ -1567,7 +1593,33 @@ You should create a backup copy of the build before proceeding.
 	main:OpenPopup(580, 200, "Game Version", controls, "convert", nil, "cancel")
 end
 
+-- Saves changes after a short delay, so that making several of them in a row doesn't save the build each time
+function buildMode:AutoSave()
+	if not self.unsaved or not self:CanAutoSave() then
+		self.autoSaveTime = nil
+	elseif not self.autoSaveTime then
+		self.autoSaveTime = GetTime() + AUTO_SAVE_DELAY
+	elseif GetTime() >= self.autoSaveTime and not self.buildFlag then
+		self.autoSaveTime = nil
+		-- don't show the same error over and over again
+		self.autoSaveFailed = self:SaveDBFile()
+		self.unsaved = self.autoSaveFailed or false
+	end
+end
+
+function buildMode:CanAutoSave()
+	return main.autoSave and self.dbFileName and not self.autoSaveFailed and not self.abortSave
+end
+
 function buildMode:OpenSavePopup(mode)
+	if self:CanAutoSave() then
+		self.actionOnSave = mode
+		self.autoSaveFailed = self:SaveDBFile()
+		if self.autoSaveFailed then
+			self.actionOnSave = nil
+		end
+		return
+	end
 	local modeDesc = {
 		["LIST"] = "now?",
 		["EXIT"] = "before exiting?",
@@ -2796,6 +2848,7 @@ function buildMode:SaveDBFile()
 
 	-- Reset all modFlags
 	self:ResetModFlags()
+	self.autoSaveFailed = nil
 
 	if action == "LIST" then
 		self:CloseBuild()
