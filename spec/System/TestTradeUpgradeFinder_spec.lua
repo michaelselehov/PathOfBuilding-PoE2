@@ -127,6 +127,13 @@ describe("TradeUpgradeFinder", function()
 		assert.is_truthy(tradeQuery.controls["uri" .. row_idx].buf:find("query", 1, true))
 	end)
 
+	it("assumes that the quality is improved", function()
+		addListing("a", 1, 10, { "+100 to maximum Life" })
+		listings[1].item_string = listings[1].item_string:gsub("\nSockets:", "\nQuality: 5\nSockets:")
+		local results = run({ target = { stat = getStat("Life"), change = 5 }, limits = { } })
+		assert.are.equals(main.defaultItemQuality, new("Item"):Item(results[1].item_string).quality)
+	end)
+
 	it("searches for instant buyout by price", function()
 		tradeQuery.tradeQueryGenerator.tradeTypeIndex = 5
 		tradeQuery.tradeQueryGenerator.lastMaxPrice = 3

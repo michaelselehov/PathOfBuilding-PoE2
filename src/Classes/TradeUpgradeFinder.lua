@@ -223,6 +223,12 @@ function TradeUpgradeFinderClass:Evaluate(job, listing)
 	if not tradeQuery:FilterToSafeItems({ listing }, job.slotName)[1] then
 		return nil
 	end
+	local safeItem = new("Item"):Item(listing.item_string)
+	-- like for "Find best", assume that the user adds quality if they buy the item
+	if safeItem.base then
+		safeItem:NormaliseQuality()
+		listing.item_string = safeItem:BuildRaw()
+	end
 	tradeQuery:ApplyAugmentBehaviour({ listing }, job.slotName)
 	local item = new("Item"):Item(listing.item_string)
 
