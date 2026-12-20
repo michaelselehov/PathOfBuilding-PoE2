@@ -616,4 +616,23 @@ function M.B64GzipDecode(str)
 	if not data then return end
 	return Inflate(data)
 end
+-- Returns the contents of a tooltip as plain text, without hints on how to use the interface
+---@param tooltip Tooltip
+---@return string
+function M.GetTooltipText(tooltip)
+	local lines = { }
+	for _, line in ipairs(tooltip.lines) do
+		local text = line.text and StripEscapes(line.text):gsub("%s+$", "")
+		if not text then
+			text = "--------"
+		end
+		local isDivider = text == "--------" or text == ""
+		-- no dividers at the start or next to each other
+		if not text:match("^Tip: ") and not (isDivider and (not lines[1] or lines[#lines] == "--------" or lines[#lines] == "")) then
+			table.insert(lines, text)
+		end
+	end
+	return table.concat(lines, "\n")
+end
+
 return M

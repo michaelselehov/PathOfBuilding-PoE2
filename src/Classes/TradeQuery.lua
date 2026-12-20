@@ -2083,7 +2083,7 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 		self:ResetResultRow(row_idx)
 	end)
 	controls["changeButton"..row_idx].shown = function() return self.resultTbl[row_idx] end
-	controls["resultDropdown" .. row_idx] = new("DropDownControl"):DropDownControl({ "TOPLEFT", controls["changeButton" .. row_idx], "TOPRIGHT" }, { 8, 0, 351, row_height }, {}, function(index)
+	controls["resultDropdown" .. row_idx] = new("DropDownControl"):DropDownControl({ "TOPLEFT", controls["changeButton" .. row_idx], "TOPRIGHT" }, { 8, 0, 315, row_height }, {}, function(index)
 		self.itemIndexTbl[row_idx] = self.sortedResultTbl[row_idx][index].index
 		self.chosenResults[row_idx] = self.resultTbl[row_idx][self.itemIndexTbl[row_idx]]
 		self:SetFetchResultReturn(row_idx, self.itemIndexTbl[row_idx])
@@ -2091,16 +2091,7 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 	controls["resultDropdown"..row_idx].enableDroppedWidth = true
 	controls["resultDropdown"..row_idx].maxDroppedWidth = 600
 	self:UpdateDropdownList(row_idx)
-	controls["resultDropdown"..row_idx].tooltipFunc = function(tooltip, dropdown_mode, dropdown_index, dropdown_display_string)
-		local sortedRow = self.sortedResultTbl[row_idx]
-		if not sortedRow or not sortedRow[dropdown_index] then
-			return
-		end
-		local pb_index = sortedRow[dropdown_index].index
-		local result = self.resultTbl[row_idx] and self.resultTbl[row_idx][pb_index]
-		if not result then
-			return
-		end
+	local function addResultTooltip(tooltip, result)
 		local item = new("Item"):Item(result.item_string)
 		tooltip:Clear()
 		local tooltipSlot = slotTbl.selectedJewelNodeId and self.itemsTab.sockets[slotTbl.selectedJewelNodeId] or activeSlot
@@ -2130,7 +2121,27 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 		end
 		tooltip:AddLine(16, string.format("^7Price: %s %s", result.amount, result.currency))
 	end
-	controls["importButton" .. row_idx] = new("ButtonControl"):ButtonControl({ "TOPLEFT", controls["resultDropdown" .. row_idx], "TOPRIGHT" }, { 8, 0, 100, row_height }, "Import Item", function()
+	controls["resultDropdown"..row_idx].tooltipFunc = function(tooltip, dropdown_mode, dropdown_index, dropdown_display_string)
+		local sortedRow = self.sortedResultTbl[row_idx]
+		if not sortedRow or not sortedRow[dropdown_index] then
+			return
+		end
+		local pb_index = sortedRow[dropdown_index].index
+		local result = self.resultTbl[row_idx] and self.resultTbl[row_idx][pb_index]
+		if result then
+			addResultTooltip(tooltip, result)
+		end
+	end
+	controls["copyButton" .. row_idx] = new("ButtonControl"):ButtonControl({ "TOPLEFT", controls["resultDropdown" .. row_idx], "TOPRIGHT" }, { 8, 0, 40, row_height }, "Copy", function()
+		local tooltip = new("Tooltip"):Tooltip()
+		addResultTooltip(tooltip, self.resultTbl[row_idx][self.itemIndexTbl[row_idx]])
+		Copy("Slot: " .. slotTbl.slotName .. "\n" .. tradeHelpers.GetTooltipText(tooltip))
+	end)
+	controls["copyButton" .. row_idx].enabled = function()
+		return self.itemIndexTbl[row_idx] and self.resultTbl[row_idx] and self.resultTbl[row_idx][self.itemIndexTbl[row_idx]] ~= nil
+	end
+	controls["copyButton" .. row_idx].tooltipText = "Copy the selected item as text, including its price and everything else shown in its tooltip."
+	controls["importButton" .. row_idx] = new("ButtonControl"):ButtonControl({ "TOPLEFT", controls["copyButton" .. row_idx], "TOPRIGHT" }, { 8, 0, 88, row_height }, "Import Item", function()
 		self.itemsTab:CreateDisplayItemFromRaw(self.resultTbl[row_idx][self.itemIndexTbl[row_idx]].item_string)
 		local item = self.itemsTab.displayItem
 		-- pass "true" to not auto equip it as we will have our own logic

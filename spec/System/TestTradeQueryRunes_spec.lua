@@ -338,6 +338,21 @@ describe("TradeQuery rune optimisation", function()
 			assert.are.same({ }, runeSwap.changes)
 			assert.are.same({ }, runeSwap.equippedItems)
 		end)
+
+		it("are included when copying the item", function()
+			local originalCopy = Copy
+			local copied
+			_G.Copy = function(text) copied = text end
+			tradeQuery.controls["copyButton" .. row_idx].onClick()
+			_G.Copy = originalCopy
+			assert.are.equals("Slot: Gloves\nTest Item", copied:sub(1, 22))
+			for _, text in ipairs({ "Stocky Mitts", "+25% to Fire Resistance", "Score Breakdown:", "Effective Hit Pool: +",
+				"Boots #1: Greater Desert Rune -> Greater Glacial Rune", "Price: 1 exalted" }) do
+				assert.is_truthy(copied:find(text, 1, true), text)
+			end
+			assert.is_nil(copied:find("^", 1, true))
+			assert.is_nil(copied:find("Tip:", 1, true))
+		end)
 	end)
 
 	it("spreads the work over several frames", function()
