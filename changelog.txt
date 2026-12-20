@@ -1,3 +1,12 @@
+VERSION[0.27.0.3][2026/12/20]
+
+* Add an "Auto-save" option next to "Save As", which saves the build a few seconds after it has been changed
+
+--- Trader ---
+* Keep the runes chosen for results when the trader is opened again or the character is imported again
+* Add a "Recalculate runes" button, which is available once your build has changed
+* Add a "Copy" button which copies the selected item as text, including its price and everything in its tooltip
+
 VERSION[0.27.0.2][2026/12/20]
 
 --- Fixed Bugs ---
