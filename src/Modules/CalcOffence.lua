@@ -5869,13 +5869,28 @@ function calcs.offence(env, actor, activeSkill)
 
 			-- Over-stacking stacks increases the chance a critical is present
 			local ailmentCritChance = 100 * (1 - m_pow(1 - output.CritChance / 100, m_max(globalOutput[ailment .. "StackPotential"], 1)))
-			globalOutput[ailment .. "MagnitudeEffect"] = calcLib.mod(skillModList, dotCfg, "AilmentMagnitude")
-			local ailmentPercentBase = data.misc[ailment .. "PercentBase"] * globalOutput[ailment .. "MagnitudeEffect"]
+			local ailmentPercentBase = data.misc[ailment .. "PercentBase"]
+			-- Magnitude with Critical Hits only applies to the ailments inflicted by them, but dotCfg assumes a critical hit
+			local nonCritCfg = copyTable(dotCfg, true)
+			nonCritCfg.skillCond = setmetatable({ ["CriticalStrike"] = false }, { __index = dotCfg.skillCond })
+			local hitMagnitude = calcLib.mod(skillModList, nonCritCfg, "AilmentMagnitude")
+			local critMagnitude = skillModList:Flag(cfg, "AilmentsAreNeverFromCrit") and hitMagnitude or calcLib.mod(skillModList, dotCfg, "AilmentMagnitude")
+			-- Returns the damage including magnitude, and the average magnitude weighted by the damage it applies to
+			local function calcAilmentDamageWithMagnitude(sourceCritChance, sourceHitDmg, sourceCritDmg, hideFromBreakdown)
+				local damage = calcAilmentDamage(ailment, sourceCritChance, sourceHitDmg, sourceCritDmg, hideFromBreakdown)
+				if hitMagnitude == critMagnitude or damage == 0 then
+					return damage * hitMagnitude, hitMagnitude
+				end
+				local scaledDamage = calcAilmentDamage(ailment, sourceCritChance, sourceHitDmg * hitMagnitude, sourceCritDmg * critMagnitude, true)
+				return scaledDamage, scaledDamage / damage
+			end
 			-- A single application, unlike baseVal which favours the strongest of overlapping ailments
-			local applicationVal = calcAilmentDamage(ailment, output.CritChance, (hitMin + hitMax) / 2, (critMin + critMax) / 2, true) * ailmentPercentBase
-			local baseMinVal = calcAilmentDamage(ailment, ailmentCritChance, hitMin, 0, true) * ailmentPercentBase
-			local baseMaxVal = calcAilmentDamage(ailment, 100, hitMax, critMax, true) * ailmentPercentBase
-			local baseVal = calcAilmentDamage(ailment, ailmentCritChance, hitAvg, critAvg) * ailmentPercentBase
+			local applicationVal = calcAilmentDamageWithMagnitude(output.CritChance, (hitMin + hitMax) / 2, (critMin + critMax) / 2, true) * ailmentPercentBase
+			local baseMinVal = calcAilmentDamageWithMagnitude(ailmentCritChance, hitMin, 0, true) * ailmentPercentBase
+			local baseMaxVal = calcAilmentDamageWithMagnitude(100, hitMax, critMax, true) * ailmentPercentBase
+			local baseVal, magnitudeEffect = calcAilmentDamageWithMagnitude(ailmentCritChance, hitAvg, critAvg)
+			baseVal = baseVal * ailmentPercentBase
+			globalOutput[ailment .. "MagnitudeEffect"] = magnitudeEffect
 
 			if baseVal > 0 then
 				skillFlags[ailment:lower()] = true

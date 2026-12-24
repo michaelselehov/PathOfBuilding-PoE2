@@ -29,6 +29,35 @@ describe("TestAilments", function()
 		assert.are.equals(1.1, build.calcsTab.mainOutput.PoisonEffMult)
 	end)
 
+	it("applies magnitude with Critical Hits only to ailments inflicted by them", function()
+		build.skillsTab:PasteSocketGroup("skillId:WeaponGrantedChaosboltPlayer Chaos Bolt 1/0  1\nPoison I 1/0  1\n")
+		local function getOutput(mods)
+			build.configTab.input.customMods = mods
+			build.configTab:BuildModList()
+			runCallback("OnFrame")
+			local output = build.calcsTab.mainOutput
+			return { dps = output.PoisonDPS, magnitude = output.PoisonMagnitudeEffect, critChance = output.CritChance }
+		end
+		local critMagnitude = "\n100% increased Magnitude of Damaging Ailments you inflict with Critical Hits"
+		local allMagnitude = "\n100% increased Magnitude of Damaging Ailments you inflict"
+
+		local noCrit = "Never deal Critical Hits"
+		local base = getOutput(noCrit)
+		assert.is_true(base.dps > 0)
+		assert.are.near(base.dps, getOutput(noCrit .. critMagnitude).dps, base.dps * 1e-6)
+
+		local alwaysCrit = "+100% to Critical Hit Chance"
+		local always = getOutput(alwaysCrit .. allMagnitude)
+		assert.are.equal(100, always.critChance)
+		assert.are.near(always.dps, getOutput(alwaysCrit .. critMagnitude).dps, always.dps * 1e-6)
+
+		base = getOutput("")
+		assert.is_true(base.critChance > 0 and base.critChance < 100)
+		local crit, all = getOutput(critMagnitude), getOutput(allMagnitude)
+		assert.is_true(crit.dps > base.dps and crit.dps < all.dps)
+		assert.are.near(crit.dps / base.dps, crit.magnitude / base.magnitude, 1e-6)
+	end)
+
 	it("applies Unbound Avatar to Comet only while Unbound and respects Elemental Focus", function()
 		build.skillsTab:PasteSocketGroup("Comet 20/0  1\n")
 		local spec = build.spec
