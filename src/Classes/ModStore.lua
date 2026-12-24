@@ -797,6 +797,13 @@ function ModStoreClass:EvalMod(mod, cfg, globalLimits)
 			if not match then
 				return
 			end
+			-- Only a part of the enemies might be Rare or Unique, see "Rare/Unique Importance" in the configuration
+			if tag.var == "RareOrUnique" and not tag.neg and type(value) == "number" and target then
+				local discount = GetMultiplier(target, "RareOrUniqueDiscount", cfg)
+				if discount > 0 then
+					value = value * (1 - discount / 100)
+				end
+			end
 		elseif tag.type == "ItemCondition" then
 			local matches = {}
 			local itemSlot = tag.itemSlot:lower():gsub("(%l)(%w*)", upperFirst):gsub('^%s*(.-)%s*$', '%1')

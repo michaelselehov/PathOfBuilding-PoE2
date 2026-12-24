@@ -2160,6 +2160,9 @@ Huge sets the radius to 11.
 			build.configTab.varControls['enemyEvasion']:SetPlaceholder(round(data.monsterEvasionTable[defaultLevel] * (data.bossStats.UberEvasionMean/100)), true)
 		end
 	end },
+	{ var = "rareOrUniqueWeight", type = "countAllowZero", label = "Rare/Unique Importance %:", defaultPlaceholderState = 100, tooltip = "How much you care about Rare and Unique enemies including bosses, compared to all enemies, from 0 to 100.\nModifiers which only apply against Rare or Unique enemies are scaled by it, e.g. at 80 a modifier with\n\"20% increased Damage with Hits against Rare and Unique Enemies\" counts as 16%.\n\nThis also affects item comparisons and trade searches. The other stats of the enemy do not change.\nThis has no effect if the enemy is neither Rare nor a Boss.", apply = function(val, modList, enemyModList)
+		enemyModList:NewMod("Multiplier:RareOrUniqueDiscount", "BASE", 100 - m_max(m_min(val, 100), 0), "Config", { type = "Condition", var = "Effective" })
+	end },
 	{ var = "deliriousPercentage", type = "list", label = "Delirious Effect:", list = {{val=0,label="None"},{val="20Percent",label="20% Delirious"},{val="40Percent",label="40% Delirious"},{val="60Percent",label="60% Delirious"},{val="80Percent",label="80% Delirious"},{val="100Percent",label="100% Delirious"}}, tooltip = "Delirium scales enemy 'less Damage Taken' as well as enemy 'increased Damage dealt'\nAt 100% effect:\nEnemies Deal 30% Increased Damage\nEnemies take 80% Less Damage", apply = function(val, modList, enemyModList)
 		if val == "20Percent" then
 			enemyModList:NewMod("DamageTaken", "MORE", -16, "20% Delirious")

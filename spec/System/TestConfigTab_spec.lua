@@ -480,3 +480,55 @@ describe("TestConfig", function()
 		end)
 	end)
 end)
+
+describe("Rare/Unique importance", function()
+	before_each(function()
+		newBuild()
+		build.skillsTab:PasteSocketGroup("Fireball 20/0  1\n")
+	end)
+
+	local function getDamage(mods, weight, boss)
+		local input = build.configTab.input
+		input.enemyIsBoss = boss or "Pinnacle"
+		input.customMods = "Never deal Critical Hits\n" .. mods
+		input.rareOrUniqueWeight = weight
+		build.configTab:BuildModList()
+		build.buildFlag = true
+		runCallback("OnFrame")
+		return build.calcsTab.mainOutput.AverageDamage
+	end
+
+	it("scales modifiers against Rare and Unique enemies", function()
+		for _, kind in ipairs({ "increased", "more" }) do
+			local conditional = "50% " .. kind .. " Damage against Rare and Unique Enemies"
+			local base = getDamage("")
+			local full = getDamage("50% " .. kind .. " Damage")
+			assert.is_true(full > base)
+			assert.are.near(full, getDamage(conditional), 1e-6)
+			assert.are.near(full, getDamage(conditional, 100), 1e-6)
+			assert.are.near(getDamage("40% " .. kind .. " Damage"), getDamage(conditional, 80), 1e-6)
+			assert.are.near(base, getDamage(conditional, 0), 1e-6)
+			assert.are.near(full, getDamage(conditional, 250), 1e-6)
+		end
+	end)
+
+	it("doesn't change anything else", function()
+		assert.are.equal(getDamage("50% increased Damage"), getDamage("50% increased Damage", 40))
+		assert.are.equal(getDamage(""), getDamage("", 40))
+	end)
+
+	it("doesn't enable the modifiers against other enemies", function()
+		assert.are.equal(getDamage("", nil, "None"), getDamage("50% increased Damage against Rare and Unique Enemies", 80, "None"))
+	end)
+
+	it("is saved with the build", function()
+		for _, weight in ipairs({ 80, 0 }) do
+			getDamage("", weight)
+			local xml = build:SaveDB("code")
+			newBuild()
+			loadBuildFromXML(xml)
+			runCallback("OnFrame")
+			assert.are.equal(weight, build.configTab.input.rareOrUniqueWeight)
+		end
+	end)
+end)
