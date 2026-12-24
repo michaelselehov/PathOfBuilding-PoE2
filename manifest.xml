@@ -1,11 +1,11 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <PoBVersion>
-	<Version number="0.28.1.3" />
+	<Version number="0.28.1.4" />
 	<Source part="default" url="https://raw.githubusercontent.com/michaelselehov/PathOfBuilding-PoE2/{branch}/" />
 	<Source part="runtime" platform="win32" url="https://raw.githubusercontent.com/michaelselehov/PathOfBuilding-PoE2/{branch}/runtime/" />
 	<Source part="program" url="https://raw.githubusercontent.com/michaelselehov/PathOfBuilding-PoE2/{branch}/src/" />
 	<Source part="tree" url="https://raw.githubusercontent.com/michaelselehov/PathOfBuilding-PoE2/{branch}/src/" />
-	<File name="changelog.txt" part="default" sha1="87d8e7789ba41753887461e9a6b65665d728412b" />
+	<File name="changelog.txt" part="default" sha1="3fa0fbd11759063db669d734d796959a77f93b4e" />
 	<File name="help.txt" part="default" sha1="5d25d243bee80902be94305994b32e3c5d507c67" />
 	<File name="LICENSE.md" part="default" sha1="e81bd01e60cdf8646f3308ec71fa0e8e638d544e" />
 	<File name="Assets/ascendancypassiveheaderleft.png" part="program" sha1="c1c73a71cc742de4f2964da78e9ed8841ab7039d" />
@@ -149,7 +149,7 @@
 	<File name="Classes/MinionSearchListControl.lua" part="program" sha1="70c3c142a71c623725877874024da0f08220e0df" />
 	<File name="Classes/ModDB.lua" part="program" sha1="329a75eaa0d685890c0e01f2a3656db2942c3ae1" />
 	<File name="Classes/ModList.lua" part="program" sha1="3b128231bbacbe0b8c5b14a1e9b95a46e63680aa" />
-	<File name="Classes/ModStore.lua" part="program" sha1="056becbc879dd6dd985e1f922d5f265b62ee6977" />
+	<File name="Classes/ModStore.lua" part="program" sha1="335896298d6f769f94b9cfe2bf3bd003ce41b439" />
 	<File name="Classes/NotableDBControl.lua" part="program" sha1="2861455870fc06a4b2bc5388b1c04d1b2f0a5c18" />
 	<File name="Classes/NotesTab.lua" part="program" sha1="d26ee393334946c34c32ab8905a4851f8e01e6d7" />
 	<File name="Classes/PartyTab.lua" part="program" sha1="84c96a2700308662330fb559777dee88d7de6484" />
@@ -1381,7 +1381,7 @@
 	<File name="Modules/CalcTriggers.lua" part="program" sha1="d033915ff25a637b74592ed9c22b3f490d173d31" />
 	<File name="Modules/Common.lua" part="program" sha1="a5f95c03cccf0bc9cd28b8b84160c1d8d41f30f3" />
 	<File name="Modules/ConfigModBrowser.lua" part="program" sha1="852773a215fb080e55914630ae1a6716e45383df" />
-	<File name="Modules/ConfigOptions.lua" part="program" sha1="b3a99e2e6daf2067d12df1a99626293272039d2a" />
+	<File name="Modules/ConfigOptions.lua" part="program" sha1="75b2c540127321c991e6717abd786509a507eea9" />
 	<File name="Modules/Data.lua" part="program" sha1="5de3edcf6d2a28b937d218b902a132858cde80d2" />
 	<File name="Modules/DataLegionLookUpTableHelper.lua" part="program" sha1="170699925a438275137ba621206800e29f453eb3" />
 	<File name="Modules/ItemSlotHelper.lua" part="program" sha1="72d614f0cdaf15826d86d1096e8121f182142074" />
