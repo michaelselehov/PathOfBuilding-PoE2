@@ -1,3 +1,8 @@
+VERSION[0.28.1.3][2026/12/24]
+
+--- Fixed Calculations ---
+* Fix "increased Magnitude of Ailments you inflict with Critical Hits" applying to all Bleeding, Poison and Ignite
+
 VERSION[0.28.1.2][2026/12/24]
 
 --- Fixed Bugs ---
