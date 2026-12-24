@@ -1044,7 +1044,7 @@ end
 
 local function getRowItemSlotName(slotTbl)
 	local jewelNodeId = slotTbl.nodeId or slotTbl.selectedJewelNodeId
-	return jewelNodeId and "Jewel " .. tostring(jewelNodeId) or slotTbl.slotName
+	return jewelNodeId and "Jewel " .. tostring(jewelNodeId) or slotTbl.fullName or slotTbl.slotName
 end
 
 -- Identifies the current state of the build by its contents. The calculations are replaced whenever the build is
@@ -2148,7 +2148,7 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 		self.itemsTab:AddDisplayItem(true)
 		-- Autoequip it
 		local jewelNodeId = slotTbl.nodeId or slotTbl.selectedJewelNodeId
-		local slot = jewelNodeId and self.itemsTab.sockets[jewelNodeId] or self.itemsTab.slots[slotTbl.slotName]
+		local slot = getSelectedSlot()
 		if slot and (jewelNodeId or slotTbl.slotName == slot.label) and slot:IsShown() and self.itemsTab:IsItemValidForSlot(item, slot.slotName) then
 			slot:SetSelItemId(item.id)
 			self.itemsTab:PopulateSlots()

@@ -35,7 +35,7 @@ describe("Infiltrator", function()
 			"You have Stolen Sight while a Blinded enemy is in your Presence",
 			"+1 to maximum Runic Ward per 5 Armour and Evasion on Equipped Body Armour",
 			"+2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour",
-			"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation",
+			"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no base Reservation",
 		}) do
 			local mods, extra = modLib.parseMod(line)
 			assert.is_true(mods ~= nil and #mods > 0, line)
