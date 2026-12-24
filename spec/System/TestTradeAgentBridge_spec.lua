@@ -216,4 +216,40 @@ describe("TradeAgentBridge", function()
 		assert.is_not_nil(read("results/a").error)
 		assert.are.equal(0, #fetches)
 	end)
+
+	it("keeps the program running in the background only while it is enabled", function()
+		local function countSuspended()
+			local count = 0
+			for co in pairs(coroutine._list()) do
+				count = count + (coroutine.status(co) == "suspended" and 1 or 0)
+			end
+			return count
+		end
+		collectgarbage()
+		local before = countSuspended()
+		bridge:SetEnabled(true)
+		assert.are.equal(before + 1, countSuspended())
+		tick()
+		collectgarbage()
+		assert.are.equal(before + 1, countSuspended())
+		bridge:SetEnabled(false)
+		assert.are.equal(before, countSuspended())
+	end)
+
+	it("pauses between frames only while the cursor is elsewhere", function()
+		local realGetCursorPos = GetCursorPos
+		local x, y, pauses = 10, 10, 0
+		_G.GetCursorPos = function() return x, y end
+		bridge.sleep = function() pauses = pauses + 1 end
+		bridge:SetEnabled(true)
+		tick()
+		local inside = pauses
+		x = -5
+		tick()
+		x, y = 10, 100000
+		tick()
+		_G.GetCursorPos = realGetCursorPos
+		assert.are.equal(0, inside)
+		assert.are.equal(2, pauses)
+	end)
 end)

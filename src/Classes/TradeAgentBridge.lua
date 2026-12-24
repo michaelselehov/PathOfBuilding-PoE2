@@ -19,6 +19,21 @@ local DEFAULT_COUNT = 20
 local MAX_COUNT = 50
 local MAX_SEARCHES = 40
 local STATUS_INTERVAL = 10
+-- pause per frame in milliseconds while the cursor is elsewhere
+local BACKGROUND_PAUSE = 50
+
+-- Returns a function which pauses the program, or nil if there is none
+local function getSleepFunction()
+	local success, sleep = pcall(function()
+		local ffi = require("ffi")
+		if ffi.os ~= "Windows" then
+			return nil
+		end
+		ffi.cdef("void __stdcall Sleep(uint32_t milliseconds);")
+		return ffi.C.Sleep
+	end)
+	return success and sleep or nil
+end
 
 ---@class TradeAgentBridge
 local TradeAgentBridgeClass = newClass("TradeAgentBridge")
@@ -31,6 +46,7 @@ function TradeAgentBridgeClass:TradeAgentBridge(tradeQuery)
 	self.maxSearches = MAX_SEARCHES
 	-- the request in progress
 	self.job = nil
+	self.sleep = getSleepFunction()
 	return self
 end
 
@@ -50,11 +66,18 @@ function TradeAgentBridgeClass:SetEnabled(enabled)
 		MakeDir(self:GetFolder())
 		MakeDir(self:GetFolder() .. "requests")
 		MakeDir(self:GetFolder() .. "results")
+		-- frames are skipped in the background, unless there is a suspended coroutine
+		self.keepAwake = coroutine.create(function()
+			coroutine.yield()
+		end)
+		coroutine.resume(self.keepAwake)
 		main.onFrameFuncs["TradeAgentBridge"] = function()
 			self:OnFrame()
 		end
 	else
 		main.onFrameFuncs["TradeAgentBridge"] = nil
+		coroutine.resume(self.keepAwake)
+		self.keepAwake = nil
 		if self.job then
 			self:Finish(self.job, { error = "Agent searches were disabled" })
 		end
@@ -111,11 +134,21 @@ function TradeAgentBridgeClass:GetNextRequestName()
 	return first
 end
 
+-- The suspended coroutine also lifts the frame limit in the background, which would waste resources next to the game
+function TradeAgentBridgeClass:PauseInBackground()
+	local x, y = GetCursorPos()
+	local width, height = GetVirtualScreenSize()
+	if self.sleep and (x < 0 or y < 0 or x >= width or y >= height) then
+		self.sleep(BACKGROUND_PAUSE)
+	end
+end
+
 function TradeAgentBridgeClass:OnFrame()
 	if not self.tradeQuery:IsTraderOpen() then
 		self:SetEnabled(false)
 		return
 	end
+	self:PauseInBackground()
 	local now = os.time()
 	if not self.lastStatus or now - self.lastStatus >= STATUS_INTERVAL then
 		self.lastStatus = now
