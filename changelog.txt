@@ -1,3 +1,8 @@
+VERSION[0.28.1.5][2026/12/24]
+
+* Add "Agent searches" to the Trader. While it is ticked, another program on your computer, such as an AI
+  agent, can search the trade site through files in the "TradeAgent" folder. It never sees your login
+
 VERSION[0.28.1.4][2026/12/24]
 
 * Add "Rare/Unique Importance %" to the Config tab, below the boss selection. Modifiers against Rare and

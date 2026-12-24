@@ -44,6 +44,7 @@ function TradeQueryClass:TradeQuery(itemsTab)
 	-- rows whose results are already in a meaningful order
 	self.keepResultOrder = { }
 	self.upgradeFinder = new("TradeUpgradeFinder"):TradeUpgradeFinder(self)
+	self.agentBridge = new("TradeAgentBridge"):TradeAgentBridge(self)
 	-- slots whose equipped items keep their runes
 	self.lockedRuneSlots = { }
 	self.changeableRunesCache = setmetatable({ }, { __mode = "k" })
@@ -430,6 +431,21 @@ on trade site to work on other leagues and realms)]]
 		tooltip:AddLine(16, "Each page fetches up to 10 items.")
 		tooltip:AddLine(16, "Acceptable Range is: 1 to 10")
 	end
+
+	-- Searches requested by another program, never enabled without asking
+	self.agentBridge:SetEnabled(false)
+	self.controls.agentSearches = new("CheckBoxControl"):CheckBoxControl({ "RIGHT", self.controls.fetchCountEdit, "LEFT" }, { -58, 0, 18 }, "Agent searches:", function(state)
+		self.agentBridge:SetEnabled(state)
+	end, [[Let another program on this computer, such as an AI agent, search the trade site through Path of Building.
+It places requests in the "TradeAgent" folder next to your settings, and finds the results there.
+It can only search for instant buyout listings. It never sees your login, and can't buy anything.
+
+The searches count towards the rate limits of your account. There is a limit of ]] .. self.agentBridge.maxSearches .. [[ searches,
+tick this again to allow more. Disabled when you close the trader.]], false)
+	self.controls.agentSearchCount = new("LabelControl"):LabelControl({ "LEFT", self.controls.agentSearches, "RIGHT" }, { 6, 0, 0, 16 }, function()
+		return s_format("^7%d/%d", self.agentBridge.searches, self.agentBridge.maxSearches)
+	end)
+	self.controls.agentSearchCount.shown = function() return self.agentBridge.enabled end
 
 	-- Stat sort popup button
 	-- if the list is nil or empty, set default sorting, otherwise keep whatever was loaded from xml
@@ -2194,23 +2210,7 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 			if  itemResult.whisper and (itemResult.priceType ~= "~b/o") then
 				Copy(itemResult.whisper)
 			else
-				local exactQuery = dkjson.decode(self.lastQueries[row_idx])
-				-- use trade sum to get the specific item. both min and max
-				-- weight on site uses floats but only shows integer in the api
-				-- e.g. weight of 172.3 shows up as 172 in the api
-				if exactQuery.query.stats[1].type == "weight" then
-					exactQuery.query.stats[1].value = { min = floor(itemResult.weight, 1) - 1, max = round(itemResult.weight, 1) + 1 }
-				end
-				-- also apply trader name. this should make false positives
-				-- extremely unlikely. this doesn't seem to take up a filter slot
-				exactQuery.query.filters = exactQuery.query.filters or { }
-				exactQuery.query.filters.trade_filters = exactQuery.query.filters.trade_filters or { filters = { } }
-				exactQuery.query.filters.trade_filters.filters = exactQuery.query.filters.trade_filters.filters or { }
-				exactQuery.query.filters.trade_filters.filters.account = { input = itemResult.trader }
-
-				local exactQueryStr = dkjson.encode(exactQuery.query)
-
-				local encodedUrl = s_format("https://www.pathofexile.com/trade2/search/%s/%s", self.pbLeague, tradeHelpers.B64GzipEncode(exactQueryStr))
+				local encodedUrl = self:GetListingUrl(self.lastQueries[row_idx], itemResult, self.pbLeague)
 
 				Copy(encodedUrl)
 				OpenURL(encodedUrl)
@@ -2225,6 +2225,31 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 			"Opens the search page to show the item"
 		tooltip:AddLine(16, text)
 	end
+end
+
+-- Returns a link to a search which only finds the given listing
+---@param queryJson string The search which found the listing
+---@param listing table
+---@param league string
+---@return string
+function TradeQueryClass:GetListingUrl(queryJson, listing, league)
+	local query = dkjson.decode(queryJson).query
+	-- use trade sum to get the specific item. both min and max
+	-- weight on site uses floats but only shows integer in the api
+	-- e.g. weight of 172.3 shows up as 172 in the api
+	local weightGroup = query.stats and query.stats[1]
+	if weightGroup and weightGroup.type == "weight" then
+		local weight = tonumber((tostring(listing.weight):gsub(",", "")))
+		weightGroup.value = { min = floor(weight, 1) - 1, max = round(weight, 1) + 1 }
+	end
+	-- also apply trader name. this should make false positives
+	-- extremely unlikely. this doesn't seem to take up a filter slot
+	query.filters = query.filters or { }
+	query.filters.trade_filters = query.filters.trade_filters or { filters = { } }
+	query.filters.trade_filters.filters = query.filters.trade_filters.filters or { }
+	query.filters.trade_filters.filters.account = { input = listing.trader }
+	local encodedQuery = tradeHelpers.B64GzipEncode(dkjson.encode(query))
+	return s_format("https://www.pathofexile.com/trade2/search/%s/%s", (league:gsub(" ", "%%20")), encodedQuery)
 end
 
 -- Method to update the Total Price string sum of all items
