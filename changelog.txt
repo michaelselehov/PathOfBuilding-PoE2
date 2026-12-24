@@ -1,3 +1,9 @@
+VERSION[0.28.1.2][2026/12/24]
+
+--- Fixed Bugs ---
+* Fix importing a character with locked weapon sets emptying set 2 and moving its skills to set 1
+* Keep the weapon sets of skills on import if only their supports have changed
+
 VERSION[0.28.1.1][2026/12/24]
 
 * Update to Path of Building 0.28.1, see below. Our entries for 0.27.0.1 to 0.27.0.3 follow after that
