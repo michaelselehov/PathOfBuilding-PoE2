@@ -1,11 +1,11 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <PoBVersion>
-	<Version number="0.28.1.5" />
+	<Version number="0.28.1.6" />
 	<Source part="default" url="https://raw.githubusercontent.com/michaelselehov/PathOfBuilding-PoE2/{branch}/" />
 	<Source part="runtime" platform="win32" url="https://raw.githubusercontent.com/michaelselehov/PathOfBuilding-PoE2/{branch}/runtime/" />
 	<Source part="program" url="https://raw.githubusercontent.com/michaelselehov/PathOfBuilding-PoE2/{branch}/src/" />
 	<Source part="tree" url="https://raw.githubusercontent.com/michaelselehov/PathOfBuilding-PoE2/{branch}/src/" />
-	<File name="changelog.txt" part="default" sha1="ac2d63ce42252140d1fea2d9975eb3fc8d523ae5" />
+	<File name="changelog.txt" part="default" sha1="8a5bbebf981f1b57e4822467b5c4c484bf9492c7" />
 	<File name="help.txt" part="default" sha1="5d25d243bee80902be94305994b32e3c5d507c67" />
 	<File name="LICENSE.md" part="default" sha1="e81bd01e60cdf8646f3308ec71fa0e8e638d544e" />
 	<File name="Assets/ascendancypassiveheaderleft.png" part="program" sha1="c1c73a71cc742de4f2964da78e9ed8841ab7039d" />
@@ -180,7 +180,7 @@
 	<File name="Classes/TimelessJewelSocketControl.lua" part="program" sha1="827e2702c692cca44a122196b360339e10655fe5" />
 	<File name="Classes/Tooltip.lua" part="program" sha1="ef371ea60038bb3a5000eb44b79e00b0f7bedf5f" />
 	<File name="Classes/TooltipHost.lua" part="program" sha1="0f5706e242368618e2c4d17de63e41653a1d0d5f" />
-	<File name="Classes/TradeAgentBridge.lua" part="program" sha1="d85b2d6323939fb6550192cbad2a7208fccf3fd0" />
+	<File name="Classes/TradeAgentBridge.lua" part="program" sha1="3faf5dcf4e6ea2006ae8d5ffa7fadd7f513afb8e" />
 	<File name="Classes/TradeHelpers.lua" part="program" sha1="77f56466146c82bfb94c26a223ac8716489291c6" />
 	<File name="Classes/TradeQuery.lua" part="program" sha1="a94a1c59d81f63cd0687f34ace9041538993bccb" />
 	<File name="Classes/TradeQueryGenerator.lua" part="program" sha1="5c664a04c24714a802d23978e2f2a336e6e0973b" />
