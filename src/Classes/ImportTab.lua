@@ -1076,6 +1076,7 @@ local function snapshotSocketGroupReimportState(socketGroup, isMainGroup)
 		set2 = socketGroup.set2,
 		set3 = socketGroup.set3,
 		label = socketGroup.label,
+		skillId = socketGroup.gemList[1] and socketGroup.gemList[1].skillId,
 		mainActiveSkill = socketGroup.mainActiveSkill,
 		mainActiveSkillCalcs = socketGroup.mainActiveSkillCalcs,
 		gemStates = gemStates,
@@ -1125,8 +1126,43 @@ local function applySocketGroupReimportState(socketGroup, state)
 	end
 end
 
+-- With locked weapon sets, both sets use the same weapons in game, but the character data only lists them for set 1
+-- and doesn't say that the sets are locked. An empty set 2 looks the same, so it has to be inferred.
+---@param wasLocked boolean Whether both sets had the same weapons before the import
+function ImportTabClass:AreWeaponSetsLocked(charData, wasLocked)
+	local hasWeapon = false
+	for _, itemData in ipairs(charData.equipment) do
+		if itemData.inventoryId == "Weapon2" or itemData.inventoryId == "Offhand2" then
+			return false
+		end
+		hasWeapon = hasWeapon or itemData.inventoryId == "Weapon"
+	end
+	if not hasWeapon or wasLocked then
+		return hasWeapon
+	end
+	if self.controls.charImportItemsIgnoreWeaponSwap.state then
+		return false
+	end
+	-- Passives of set 2 are pointless without weapons, unless a skill is used unarmed
+	for _, skill in pairs(charData.skills) do
+		for _, requirement in ipairs(skill.weaponRequirements or { }) do
+			for _, value in ipairs(requirement.values or { }) do
+				if escapeGGGString(value[1]):match("Unarmed") then
+					return false
+				end
+			end
+		end
+	end
+	local specialisations = charData.passives and charData.passives.specialisations
+	return specialisations ~= nil and specialisations.set2 ~= nil and #specialisations.set2 > 0
+end
+
 function ImportTabClass:ImportItemsAndSkills(charData)
 	local charItemData = charData.equipment
+	local slots = self.build.itemsTab.slots
+	local weaponSetsLocked = self:AreWeaponSetsLocked(charData, slots["Weapon 1"].selItemId ~= 0
+		and slots["Weapon 1"].selItemId == slots["Weapon 1 Swap"].selItemId
+		and slots["Weapon 2"].selItemId == slots["Weapon 2 Swap"].selItemId)
 	if self.controls.charImportItemsClearItems.state then
 		for _, slot in pairs(self.build.itemsTab.slots) do
 			if slot.selItemId ~= 0 and not slot.nodeId then
@@ -1166,6 +1202,10 @@ function ImportTabClass:ImportItemsAndSkills(charData)
 	--ConPrintTable(charItemData)
 	for _, itemData in ipairs(charItemData) do
 		self:ImportItem(itemData)
+	end
+	if weaponSetsLocked then
+		slots["Weapon 1 Swap"]:SetSelItemId(slots["Weapon 1"].selItemId)
+		slots["Weapon 2 Swap"]:SetSelItemId(slots["Weapon 2"].selItemId)
 	end
 
 	-- Several default attacks share a name. Resolve variants from the same weapon pairs as CalcSetup.
@@ -1407,6 +1447,7 @@ function ImportTabClass:ImportItemsAndSkills(charData)
 	end
 	if preservedSocketGroupStateByKey then
 		local restoredMainSocketGroup
+		local changedSocketGroups = { }
 		for index, socketGroup in ipairs(self.build.skillsTab.socketGroupList) do
 			local stateList = preservedSocketGroupStateByKey[getSocketGroupReimportKey(socketGroup)]
 			if stateList and stateList[1] then
@@ -1423,6 +1464,27 @@ function ImportTabClass:ImportItemsAndSkills(charData)
 				if state.isMainGroup then
 					restoredMainSocketGroup = index
 				end
+			else
+				t_insert(changedSocketGroups, socketGroup)
+			end
+		end
+		-- The character data doesn't contain the weapon sets of skills, so keep them if only the supports have changed
+		for _, socketGroup in ipairs(changedSocketGroups) do
+			local skillId = socketGroup.gemList[1] and socketGroup.gemList[1].skillId
+			local oldState
+			local ambiguous = false
+			for _, stateList in pairs(preservedSocketGroupStateByKey) do
+				for _, state in ipairs(stateList) do
+					if skillId and state.skillId == skillId then
+						ambiguous = oldState ~= nil
+						oldState = state
+					end
+				end
+			end
+			if oldState and not ambiguous then
+				socketGroup.set1 = oldState.set1
+				socketGroup.set2 = oldState.set2
+				socketGroup.set3 = oldState.set3
 			end
 		end
 		if restoredMainSocketGroup then

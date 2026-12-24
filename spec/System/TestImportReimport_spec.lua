@@ -538,6 +538,97 @@ Fireball 20/0  1
 		end
 	end)
 
+	describe("with locked weapon sets", function()
+		local function import(options)
+			options = options or { }
+			local equipment = {
+				makeImportItem("Crude Bow", "Weapon", "test-import-bow"),
+				makeImportItem("Broadhead Quiver", "Offhand", "test-import-quiver"),
+			}
+			for _, item in ipairs(options.equipment or { }) do
+				table.insert(equipment, item)
+			end
+			local payload = buildImportPayload(equipment, {
+				makeGemEntry(false, "Ice Shot", 20, options.supports or { makeGemEntry(true, "Maim", 1) }),
+				options.skill,
+			})
+			payload.passives = { specialisations = { set2 = options.passives } }
+			build.importTab.controls.charImportItemsClearItems.state = true
+			build.importTab.controls.charImportItemsClearSkills.state = true
+			build.importTab:ImportItemsAndSkills(payload)
+			runCallback("OnFrame")
+		end
+
+		local function getWeapons()
+			local slots = build.itemsTab.slots
+			return slots["Weapon 1"].selItemId, slots["Weapon 1 Swap"].selItemId, slots["Weapon 2"].selItemId, slots["Weapon 2 Swap"].selItemId
+		end
+
+		local function assertLocked(locked)
+			local main, mainSwap, off, offSwap = getWeapons()
+			assert.are_not.equal(0, main)
+			assert.are_not.equal(0, off)
+			assert.are.equal(locked and main or 0, mainSwap)
+			assert.are.equal(locked and off or 0, offSwap)
+		end
+
+		local function lock()
+			local slots = build.itemsTab.slots
+			slots["Weapon 1 Swap"]:SetSelItemId(slots["Weapon 1"].selItemId)
+			slots["Weapon 2 Swap"]:SetSelItemId(slots["Weapon 2"].selItemId)
+			local group = build.skillsTab.socketGroupList[1]
+			group.set1, group.set2 = false, true
+			build.buildFlag = true
+			runCallback("OnFrame")
+			assert.is_false(group.set1)
+		end
+
+		local function assertSecondSetOnly()
+			local group = build.skillsTab.socketGroupList[1]
+			assert.are.equal("Ice Shot", group.gemList[1].nameSpec)
+			assert.is_false(group.set1)
+			assert.is_true(group.set2)
+		end
+
+		it("keeps the weapons and skills of set 2 on reimport", function()
+			import()
+			assertLocked(false)
+			lock()
+			import()
+			assertLocked(true)
+			assertSecondSetOnly()
+		end)
+
+		it("keeps the weapon set of a skill whose supports have changed", function()
+			import()
+			lock()
+			import({ supports = { makeGemEntry(true, "Maim", 1), makeGemEntry(true, "Fork", 1) } })
+			assertSecondSetOnly()
+		end)
+
+		it("uses the weapons of set 1 for both sets if set 2 has passives but no weapons", function()
+			import({ passives = { 1953 } })
+			assertLocked(true)
+		end)
+
+		it("leaves set 2 empty if a skill is used unarmed", function()
+			local skill = makeGemEntry(false, "Wind Dancer", 1)
+			skill.weaponRequirements = { { name = "", values = { { "[Unarmed]", 0 } } } }
+			import({ passives = { 1953 }, skill = skill })
+			assertLocked(false)
+		end)
+
+		it("imports the weapons of set 2 if they are part of the character data", function()
+			import()
+			lock()
+			import({ passives = { 1953 }, equipment = { makeImportItem("Crude Bow", "Weapon2", "test-import-bow-2") } })
+			local main, mainSwap, _, offSwap = getWeapons()
+			assert.are_not.equal(0, mainSwap)
+			assert.are_not.equal(main, mainSwap)
+			assert.are.equal(0, offSwap)
+		end)
+	end)
+
 	it("assigns imported skills to their only valid weapon set immediately", function()
 		build.importTab.controls.charImportItemsClearItems.state = true
 		build.importTab.controls.charImportItemsClearSkills.state = true
