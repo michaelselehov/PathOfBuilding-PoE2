@@ -1,3 +1,8 @@
+VERSION[0.28.1.4][2026/12/24]
+
+* Add "Rare/Unique Importance %" to the Config tab, below the boss selection. Modifiers against Rare and
+  Unique enemies are scaled by it, also in item comparisons and trade searches
+
 VERSION[0.28.1.3][2026/12/24]
 
 --- Fixed Calculations ---
